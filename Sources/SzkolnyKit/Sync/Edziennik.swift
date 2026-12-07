@@ -17,7 +17,8 @@ public enum AttachmentOwner: Sendable, Hashable {
 
 /// Pole formularza logowania.
 public struct LoginField: Sendable, Hashable, Identifiable {
-    public enum Kind: Sendable, Hashable { case text, email, password, number, pin, url, hidden }
+    /// Rodzaj pola. `toggle` — przełącznik; wartość w danych logowania to `"true"` lub `"false"`.
+    public enum Kind: Sendable, Hashable { case text, email, password, number, pin, url, toggle, hidden }
     public var key: String
     public var title: String
     public var hint: String?

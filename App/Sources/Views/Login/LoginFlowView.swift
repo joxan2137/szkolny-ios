@@ -248,6 +248,9 @@ struct LoginFormView: View {
         VStack(alignment: .leading, spacing: 2) {
             Group {
                 switch field.kind {
+                case .toggle:
+                    Toggle(field.title, isOn: Binding(get: { values[field.key] == "true" },
+                                                      set: { values[field.key] = $0 ? "true" : "false" }))
                 case .password:
                     SecureField(field.title, text: binding)
                         .textContentType(.password)
