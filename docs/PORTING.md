@@ -15,7 +15,8 @@ Ten dokument opisuje, jak moduły e-dzienników z aplikacji [szkolny-android](ht
 | `SzkolnyUsos`            | USOS (OAuth 1.0a)                                            |
 | `SzkolnyEdziennik`       | rejestr wszystkich modułów (`SzkolnyEdziennik.registerAll()`)|
 
-Moduł e-dziennika zależy tylko od `SzkolnyKit` (+ ewentualnie `SwiftSoup`, `swift-crypto`).
+Moduł e-dziennika zależy tylko od `SzkolnyKit` — projekt nie ma żadnych zależności zewnętrznych
+(kryptografia: CryptoKit/Security/CommonCrypto przez `Hashing` i `HebeRSA`; HTML: własny parser `HTMLDocument`).
 
 ## Odpowiedniki klas z Androida
 
@@ -46,7 +47,7 @@ Moduł e-dziennika zależy tylko od `SzkolnyKit` (+ ewentualnie `SwiftSoup`, `sw
 | `Utils.getGradeValue(name)`               | `GradesManager.value(of: name)`                          |
 | `data.getTeacher(...)`, `getSubject`, `getTeam`, `getTeacherByLastFirst`… | te same metody na `SyncData` |
 | OkHttp / Volley / Retrofit                | `data.http` (`HTTPClient`): `get`, `postForm`, `postJSON`, `send(HTTPRequest)` |
-| Jsoup / jspoon                            | `SwiftSoup`                                               |
+| Jsoup / jspoon                            | `HTMLDocument.parse(html)` / `parseXML(xml)` (`Sources/SzkolnyKit/Util/HTML*.swift`): `select`, `selectFirst`, `text`, `ownText`, `attr`, `html`, `outerHtml`; `[HTMLElement]` ma pomocnicze `text`, `eachText`, `attr` jak `Elements` |
 | Wyrażenia regularne Kotlina               | `String.firstMatch(_:)`, `allMatches(_:)`, `replacingRegex(_:with:)` |
 | `data.error(...)` (błąd krytyczny)        | `throw ApiError(.kod, message:, response:, tag:)`        |
 | błąd pojedynczego endpointu               | `data.warn(error, tag:)` i kontynuacja                    |

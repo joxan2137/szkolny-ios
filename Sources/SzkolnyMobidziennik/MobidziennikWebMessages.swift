@@ -9,7 +9,6 @@
 //
 
 import Foundation
-import SwiftSoup
 import SzkolnyKit
 
 extension MobidziennikData {
@@ -24,31 +23,31 @@ extension MobidziennikData {
 
     func parseMessagesInbox(_ text: String, today: SDate = .today) throws {
         if text.contains("Brak wiadomości odebranych.") { return }
-        let doc = try SwiftSoup.parse(text)
+        let doc = HTMLDocument.parse(text)
 
         var currentYear = today.year
         var currentMonth = today.month
 
-        guard let list = try doc.getElementsByClass("spis").first()?.getElementsByClass("podswietl") else { return }
-        for item in list.array() {
-            guard let id = Int64(try item.attr("rel")) else { continue }
+        guard let list = doc.getElementsByClass("spis").first?.getElementsByClass("podswietl") else { return }
+        for item in list {
+            guard let id = Int64(item.attr("rel")) else { continue }
 
-            let subjectEl = try item.select("td:eq(0)").first()
-            let hasAttachments = (try subjectEl?.getElementsByTag("a").size() ?? 0) > 0
-            let subject = subjectEl?.ownText().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let subjectEl = item.selectFirst("td:eq(0)")
+            let hasAttachments = !(subjectEl?.getElementsByTag("a").isEmpty ?? true)
+            let subject = subjectEl?.ownText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-            let addedDateText = try item.select("td:eq(4)").first()?.text().trimmingCharacters(in: .whitespaces) ?? ""
+            let addedDateText = item.selectFirst("td:eq(4)")?.text.trimmingCharacters(in: .whitespaces) ?? ""
             var (date, time) = MobiParse.parseDateTime(addedDateText, today: today)
             // wiadomości są posortowane od najnowszej — rok wyznaczamy cofając się w czasie
             if date.month > currentMonth { currentYear -= 1 }
             currentMonth = date.month
             date.year = currentYear
 
-            let senderName = try item.select("td:eq(3)").first()?.ownText() ?? ""
+            let senderName = item.selectFirst("td:eq(3)")?.ownText ?? ""
             let senderId = teacherId(lastFirst: senderName)
             data.messageRecipientsIgnore.append(MessageRecipient(profileId: profileId, id: -1, messageId: id))
 
-            let isRead = try item.select("td:eq(5) span").first()?.hasClass("wiadomosc_przeczytana") == true
+            let isRead = item.selectFirst("td:eq(5) span")?.hasClass("wiadomosc_przeczytana") == true
 
             var message = Message(profileId: profileId, id: id, type: Message.typeReceived, subject: subject, body: nil,
                                   senderId: senderId, addedDate: date.combine(with: time))
@@ -71,33 +70,33 @@ extension MobidziennikData {
 
     func parseMessagesSent(_ text: String, today: SDate = .today) throws {
         if text.contains("Brak wiadomości wysłanych.") { return }
-        let doc = try SwiftSoup.parse(text)
+        let doc = HTMLDocument.parse(text)
 
         var currentYear = today.year
         var currentMonth = today.month
 
-        guard let list = try doc.getElementsByClass("spis").first()?.getElementsByClass("podswietl") else { return }
-        for item in list.array() {
-            guard let id = Int64(try item.attr("rel")) else { continue }
+        guard let list = doc.getElementsByClass("spis").first?.getElementsByClass("podswietl") else { return }
+        for item in list {
+            guard let id = Int64(item.attr("rel")) else { continue }
 
-            let subject = try item.select("td:eq(0)").first()?.ownText().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let hasAttachments = (try item.select("td:eq(1)").first()?.getElementsByTag("a").size() ?? 0) > 0
+            let subject = item.selectFirst("td:eq(0)")?.ownText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let hasAttachments = !(item.selectFirst("td:eq(1)")?.getElementsByTag("a").isEmpty ?? true)
 
-            let readByString = try item.select("td:eq(4)").first()?.text() ?? ""
+            let readByString = item.selectFirst("td:eq(4)")?.text ?? ""
             let readByMatch = readByString.firstMatch(MobiRegex.messageSentReadBy)
             let readBy = Int(readByMatch?[1] ?? "") ?? 0
             let sentTo = Int(readByMatch?[2] ?? "") ?? 0
             let readState: Int64 = readBy == 0 ? 0 : (readBy == sentTo ? 1 : -1)
 
-            if let recipientEl = try item.select("td:eq(2) a span").first() {
-                for recipientName in recipientEl.ownText().components(separatedBy: ", ") {
+            if let recipientEl = item.selectFirst("td:eq(2) a span") {
+                for recipientName in recipientEl.ownText.components(separatedBy: ", ") {
                     let recipientId = teacherId(lastFirst: recipientName) ?? -1
                     data.messageRecipientsIgnore.append(MessageRecipient(profileId: profileId, id: recipientId, replyId: -1,
                                                                          readDate: readState, messageId: id))
                 }
             }
 
-            let addedDateText = try item.select("td:eq(3)").first()?.text().trimmingCharacters(in: .whitespaces) ?? ""
+            let addedDateText = item.selectFirst("td:eq(3)")?.text.trimmingCharacters(in: .whitespaces) ?? ""
             var (date, time) = MobiParse.parseDateTime(addedDateText, today: today)
             if date.month > currentMonth { currentYear -= 1 }
             currentMonth = date.month
@@ -123,20 +122,20 @@ extension MobidziennikData {
     }
 
     func parseMessagesAll(_ text: String) throws {
-        let doc = try SwiftSoup.parse(text)
-        guard let listElement = try doc.getElementsByClass("spis").first() else { return }
-        for item in try listElement.getElementsByClass("podswietl").array() {
-            guard let id = Int64(try item.attr("rel").replacingRegex(MobiRegex.notDigits, with: "")) else { continue }
+        let doc = HTMLDocument.parse(text)
+        guard let listElement = doc.getElementsByClass("spis").first else { return }
+        for item in listElement.getElementsByClass("podswietl") {
+            guard let id = Int64(item.attr("rel").replacingRegex(MobiRegex.notDigits, with: "")) else { continue }
 
-            let subject = try item.select("td:eq(0) div").first()?.text() ?? ""
-            let addedDate = MobiParse.isoHmMillis(try item.select("td:eq(1)").first()?.text())
+            let subject = item.selectFirst("td:eq(0) div")?.text ?? ""
+            let addedDate = MobiParse.isoHmMillis(item.selectFirst("td:eq(1)")?.text)
 
             var type = Message.typeReceived
-            if let typeEl = try item.select("td:eq(2) img").first(), try typeEl.outerHtml().contains("mail_send.png") {
+            if let typeEl = item.selectFirst("td:eq(2) img"), typeEl.outerHtml.contains("mail_send.png") {
                 type = Message.typeSent
             }
 
-            let senderText = try item.select("td:eq(3) div").first()?.text() ?? ""
+            let senderText = item.selectFirst("td:eq(3) div")?.text ?? ""
             var senderId: Int64?
             if type == Message.typeReceived {
                 senderId = teacherId(lastFirst: senderText)
@@ -165,12 +164,13 @@ extension MobidziennikData {
 
     func parseMessage(_ text: String, message original: Message) throws {
         var message = original
-        let doc = try SwiftSoup.parse(text)
-        guard let content = try doc.select("#content").first() else {
+        let doc = HTMLDocument.parse(text)
+        guard let content = doc.selectFirst("#content") else {
             throw ApiError(.messageNotFound, message: "Nie znaleziono wiadomości.", response: text, tag: "MobidziennikWebGetMessage")
         }
-        let body = try content.select(".wiadomosc_tresc").first()
-        let bodyHtml = try body?.html() ?? ""
+        let body = content.selectFirst(".wiadomosc_tresc")
+        // białe znaki zwinięte jak w sformatowanym HTML z Jsoup (Android) — dla wyrażeń regularnych
+        let bodyHtml = body?.html.fixWhiteSpaces() ?? ""
         var recipients: [MessageRecipient] = []
 
         if !message.isSent {
@@ -181,15 +181,15 @@ extension MobidziennikData {
             recipients.append(MessageRecipient(profileId: profileId, id: -1, readDate: readDate, messageId: message.id))
         } else {
             message.senderId = nil
-            for recipientEl in try content.select("table.spis tr:has(td)").array() {
-                guard let senderEl = try recipientEl.select("td:eq(1)").first() else { continue }
-                let receiverId = teacherId(lastFirst: try senderEl.text()) ?? -1
+            for recipientEl in content.select("table.spis tr:has(td)") {
+                guard let senderEl = recipientEl.selectFirst("td:eq(1)") else { continue }
+                let receiverId = teacherId(lastFirst: senderEl.text) ?? -1
 
                 var readDate: Int64 = 0
-                guard let isReadEl = try recipientEl.select("td:eq(4)").first() else { continue }
-                if try isReadEl.html().contains("tak") {
-                    guard let readDateEl = try recipientEl.select("td:eq(5) small").first() else { continue }
-                    if let m = readDateEl.ownText().firstMatch(MobiRegex.messageSentReadDate) {
+                guard let isReadEl = recipientEl.selectFirst("td:eq(4)") else { continue }
+                if isReadEl.html.contains("tak") {
+                    guard let readDateEl = recipientEl.selectFirst("td:eq(5) small") else { continue }
+                    if let m = readDateEl.ownText.firstMatch(MobiRegex.messageSentReadDate) {
                         readDate = Self.readDateMillis(m)
                     }
                 }
@@ -198,8 +198,8 @@ extension MobidziennikData {
         }
 
         // usuwa nadawcę i datę przeczytania z treści
-        try body?.select("div").remove()
-        message.body = try body?.html() ?? ""
+        body?.select("div").remove()
+        message.body = body?.html ?? ""
 
         message.clearAttachments()
         for match in text.allMatches(MobiRegex.webAttachment) {

@@ -7,25 +7,17 @@
 //
 
 import Foundation
-import SwiftSoup
 import SzkolnyKit
-
-extension SwiftSoup.Element {
-    /// Dziecko o danym indeksie lub `nil` (`child(i)` w SwiftSoup nie sprawdza zakresu).
-    func childOrNil(_ index: Int) -> SwiftSoup.Element? { children().array()[safe: index] }
-    var textOrEmpty: String { (try? text()) ?? "" }
-    func attrOrEmpty(_ key: String) -> String { (try? attr(key)) ?? "" }
-}
 
 extension LibrusContext {
     // MARK: Informacje o uczniu
 
     /// `LibrusSynergiaInfo` (`informacja`) — numer w dzienniku.
     func parseSynergiaInfo(_ html: String) throws {
-        let doc = try SwiftSoup.parse(html)
-        if let info = try doc.select("table.form tbody").first()?.children().array(),
+        let doc = HTMLDocument.parse(html)
+        if let info = doc.selectFirst("table.form tbody")?.children,
            let row = info[safe: 2],
-           let number = Int((try row.select("td").text()).trimmingCharacters(in: .whitespaces)) {
+           let number = Int(row.select("td").text.trimmingCharacters(in: .whitespaces)) {
             data.profile?.studentNumber = number
         }
         data.setSyncNext(LibrusEndpoint.synergiaInfo, syncIn: LibrusConst.month)
@@ -43,22 +35,22 @@ extension LibrusContext {
     /// `LibrusSynergiaHomework` (`moje_zadania`)
     func parseSynergiaHomework(_ html: String) throws {
         guard let profile else { return }
-        let doc = try SwiftSoup.parse(html)
+        let doc = HTMLDocument.parse(html)
         let today = SDate.today
-        if let table = try doc.select("table.myHomeworkTable > tbody").first() {
-            for row in table.children().array() {
-                let cells = row.children().array()
+        if let table = doc.selectFirst("table.myHomeworkTable > tbody") {
+            for row in table.children {
+                let cells = row.children
                 guard cells.count > 9 else { continue }
-                let subjectName = cells[0].textOrEmpty.trimmingCharacters(in: .whitespaces)
+                let subjectName = cells[0].text.trimmingCharacters(in: .whitespaces)
                 let subjectId = data.subjects.values.singleOrNil { $0.longName == subjectName }?.id ?? -1
-                let teacherName = cells[1].textOrEmpty.trimmingCharacters(in: .whitespaces)
+                let teacherName = cells[1].text.trimmingCharacters(in: .whitespaces)
                 let teacherId = data.teachers.values.singleOrNil { $0.fullName == teacherName }?.id ?? -1
-                let topic = cells[2].textOrEmpty.trimmingCharacters(in: .whitespaces)
-                guard let eventDate = SDate.fromYmd(cells[6].textOrEmpty.trimmingCharacters(in: .whitespaces)),
-                      let onclick = try? cells[9].select("input").attr("onclick"),
+                let topic = cells[2].text.trimmingCharacters(in: .whitespaces)
+                let onclick = cells[9].select("input").attr("onclick")
+                guard let eventDate = SDate.fromYmd(cells[6].text.trimmingCharacters(in: .whitespaces)),
                       let idString = onclick.firstMatch("/podglad/([0-9]+)'")?[1],
                       let id = Int64(idString) else { continue }
-                let addedDate = SDate.fromYmd(cells[4].textOrEmpty.trimmingCharacters(in: .whitespaces))
+                let addedDate = SDate.fromYmd(cells[4].text.trimmingCharacters(in: .whitespaces))
                 let lessons = (data.existing?.lessons ?? []) + data.lessons
                 let startTime = lessons.first { $0.date == eventDate && $0.subjectId == subjectId }?.startTime
                 let seen = profile.empty ? true : eventDate < today
@@ -77,24 +69,30 @@ extension LibrusContext {
     /// `LibrusSynergiaGetHomework` (`moje_zadania/podglad/{id}`) — treść i załączniki zadania.
     func parseSynergiaHomeworkDetails(_ html: String, event original: Event) throws -> Event {
         var event = original
-        let doc = try SwiftSoup.parse(html)
-        let rows = try doc.select("table.decorated tbody > tr").array()
-        if let topic = try rows[safe: 1]?.select("td").array()[safe: 1]?.text() {
+        let doc = HTMLDocument.parse(html)
+        let rows = doc.select("table.decorated tbody > tr")
+        if let topic = rows[safe: 1]?.select("td")[safe: 1]?.text {
             event.topic = topic
         }
-        if let bodyHtml = try rows[safe: 5]?.select("td").array()[safe: 1]?.html() {
-            event.homeworkBody = bodyHtml.htmlToPlainText
+        if let bodyHtml = rows[safe: 5]?.select("td")[safe: 1]?.html {
+            event.homeworkBody = Self.plainText(fromHtml: bodyHtml)
         }
         event.isDownloaded = true
         event.attachmentIds = []
         event.attachmentNames = []
         if rows.count > 6 {
-            for a in try rows[6].select("a").array() {
-                guard let attachmentId = Int64(a.attrOrEmpty("href").components(separatedBy: "/").last ?? "") else { continue }
-                event.addAttachment(id: attachmentId, name: a.textOrEmpty)
+            for a in rows[6].select("a") {
+                guard let attachmentId = Int64(a.attr("href").components(separatedBy: "/").last ?? "") else { continue }
+                event.addAttachment(id: attachmentId, name: a.text)
             }
         }
         return event
+    }
+
+    /// Kod HTML → tekst jak `Html.fromHtml` na Androidzie: białe znaki ze źródła zwijane do spacji
+    /// (nowe linie tylko z `<br>`, `<p>`…), bez spacji na początku i końcu linii.
+    static func plainText(fromHtml html: String) -> String {
+        html.fixWhiteSpaces().htmlToPlainText.replacingRegex(#"[ \t]*\n[ \t]*"#, with: "\n")
     }
 
     // MARK: Wiadomości (Synergia — zapasowo, gdy moduł wiadomości jest niedostępny)
@@ -111,24 +109,24 @@ extension LibrusContext {
 
     /// `LibrusSynergiaGetMessages` (`wiadomosci/5` lub `wiadomosci/6`)
     func parseSynergiaMessages(_ html: String, type: Int) throws {
-        let doc = try SwiftSoup.parse(html)
-        for row in try doc.select(".decorated.stretch tbody > tr").array() {
-            guard let url = try row.select("a").first()?.attr("href"),
+        let doc = HTMLDocument.parse(html)
+        for row in doc.select(".decorated.stretch tbody > tr") {
+            guard let url = row.selectFirst("a")?.attr("href"),
                   let idString = url.firstMatch("/wiadomosci/[0-9]+/[0-9]+/([0-9]+?)/")?[1],
                   let id = Int64(idString),
-                  let senderCell = row.childOrNil(2),
-                  let subjectCell = row.childOrNil(3),
-                  let dateCell = row.childOrNil(4) else { continue }
-            let subject = subjectCell.textOrEmpty
-            let sentDate = LibrusUtil.isoMillis(dateCell.textOrEmpty)
-            let recipientName = (senderCell.textOrEmpty.components(separatedBy: "(").first ?? "").fixName()
+                  let senderCell = row.child(2),
+                  let subjectCell = row.child(3),
+                  let dateCell = row.child(4) else { continue }
+            let subject = subjectCell.text
+            let sentDate = LibrusUtil.isoMillis(dateCell.text)
+            let recipientName = (senderCell.text.components(separatedBy: "(").first ?? "").fixName()
             let recipientId = synergiaRecipientId(recipientName)
-            let read = senderCell.attrOrEmpty("style").trimmingCharacters(in: .whitespaces).isEmpty
+            let read = senderCell.attr("style").trimmingCharacters(in: .whitespaces).isEmpty
             let notified = type == Message.typeSent ? true : (read || (profile?.empty ?? false))
 
             var message = Message(profileId: profileId, id: id, type: type, subject: subject, body: nil,
                                   senderId: type == Message.typeReceived ? recipientId : nil, addedDate: sentDate)
-            message.hasAttachmentsFlag = !((try row.childOrNil(1)?.select("img").isEmpty()) ?? true)
+            message.hasAttachmentsFlag = !(row.child(1)?.select("img").isEmpty ?? true)
             data.messages.append(message)
             data.messageRecipients.append(MessageRecipient(profileId: profileId,
                                                            id: type == Message.typeReceived ? -1 : recipientId,
@@ -167,19 +165,19 @@ extension LibrusContext {
     /// `LibrusSynergiaGetMessage` (`wiadomosci/1/{5|6}/{id}/f0`) — treść, załączniki, odbiorcy.
     func parseSynergiaMessage(_ html: String, message original: Message) throws -> Message {
         var message = original
-        let doc = try SwiftSoup.parse(html)
-        guard let messageElement = try doc.select(".container-message tr").first()?.childOrNil(1) else {
+        let doc = HTMLDocument.parse(html)
+        guard let messageElement = doc.selectFirst(".container-message tr")?.child(1) else {
             throw ApiError(.invalidResponse, message: "Nie udało się odczytać wiadomości.", tag: "LibrusSynergiaGetMessage")
         }
-        let elements = messageElement.children().array()
+        let elements = messageElement.children
         let detailsElement = elements[safe: 1]
         let readElement = elements.last
-        message.body = try messageElement.select(".container-message-content").html()
+        message.body = messageElement.select(".container-message-content").html
         message.clearAttachments()
         if elements.count >= 5 {
-            for (i, row) in try elements[3].select("tr").array().enumerated() where i > 0 {
-                let filename = row.childOrNil(0)?.textOrEmpty.trimmingCharacters(in: .whitespaces) ?? ""
-                let onclick = (try? row.select("img").attr("onclick")) ?? ""
+            for (i, row) in elements[3].select("tr").enumerated() where i > 0 {
+                let filename = row.child(0)?.text.trimmingCharacters(in: .whitespaces) ?? ""
+                let onclick = row.select("img").attr("onclick")
                 guard let idString = onclick.firstMatch("wiadomosci\\\\/pobierz_zalacznik\\\\/[0-9]+?\\\\/([0-9]+)\"")?[1],
                       let attachmentId = Int64(idString) else { continue }
                 message.addAttachment(id: attachmentId, name: filename, size: -1)
@@ -188,16 +186,16 @@ extension LibrusContext {
 
         var recipients: [MessageRecipient] = []
         if message.type == Message.typeSent {
-            for (i, receiver) in ((try readElement?.select("tr").array()) ?? []).enumerated() where i > 0 {
-                let fullName = receiver.childOrNil(0)?.textOrEmpty ?? ""
+            for (i, receiver) in (readElement?.select("tr") ?? []).enumerated() where i > 0 {
+                let fullName = receiver.child(0)?.text ?? ""
                 let receiverName = LibrusUtil.swapFirstLast(fullName.components(separatedBy: "(").first ?? "")
                 let receiverId = data.teachers.values.singleOrNil { $0.fullName == receiverName }?.id ?? -1
-                let readText = receiver.childOrNil(1)?.textOrEmpty.trimmingCharacters(in: .whitespaces) ?? ""
+                let readText = receiver.child(1)?.text.trimmingCharacters(in: .whitespaces) ?? ""
                 let readDate: Int64 = readText == "NIE" ? 0 : LibrusUtil.isoMillis(readText)
                 recipients.append(MessageRecipient(profileId: profileId, id: receiverId, readDate: readDate, messageId: message.id))
             }
         } else {
-            let senderFullName = (try? detailsElement?.childOrNil(0)?.select(".left").text()) ?? ""
+            let senderFullName = detailsElement?.child(0)?.select(".left").text ?? ""
             let group = senderFullName.firstMatch("\\[(.+?)]")?[1].trimmingCharacters(in: .whitespaces)
             if let senderId = message.senderId, var teacher = data.teachers[senderId] {
                 let (type, description) = LibrusContext.synergiaSenderType(group)
@@ -205,7 +203,7 @@ extension LibrusContext {
                 if let description { teacher.typeDescription = description }
                 data.teachers[senderId] = teacher
             }
-            let readText = (try? readElement?.select(".left").text()) ?? ""
+            let readText = readElement?.select(".left").text ?? ""
             let readDate: Int64 = readText.isEmpty ? 0 : LibrusUtil.isoMillis(readText)
             recipients.append(MessageRecipient(profileId: profileId, id: -1, readDate: readDate, messageId: message.id))
         }

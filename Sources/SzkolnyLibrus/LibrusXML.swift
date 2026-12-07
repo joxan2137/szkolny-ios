@@ -4,14 +4,14 @@
 // Licencja: GNU GPLv3
 //
 // Minimalny DOM XML dla modułu wiadomości Librusa (`wiadomosci.librus.pl/module`).
-// Zastępuje `Jsoup.parse(text, "", Parser.xmlParser())` oraz `org.json.XML.toJSONObject`.
+// Zastępuje `Jsoup.parse(text, "", Parser.xmlParser())` oraz `org.json.XML.toJSONObject`:
+// najpierw ścisłe parsowanie `XMLParser`, a dla niepoprawnego XML — tolerancyjne `HTMLDocument.parseXML`.
 //
 
 import Foundation
 #if canImport(FoundationXML)
 import FoundationXML
 #endif
-import SwiftSoup
 import SzkolnyKit
 
 final class LibrusXMLElement {
@@ -123,7 +123,7 @@ final class LibrusXMLElement {
 enum LibrusXML {
     static func parse(_ text: String) throws -> LibrusXMLElement {
         if let doc = parseStrict(text) { return doc }
-        return try parseLenient(text)
+        return parseLenient(text)
     }
 
     /// Parsowanie `XMLParser` (Foundation / FoundationXML).
@@ -135,27 +135,26 @@ enum LibrusXML {
         return builder.root
     }
 
-    /// Tolerancyjne parsowanie (SwiftSoup w trybie XML) — gdy odpowiedź nie jest poprawnym XML-em.
-    static func parseLenient(_ text: String) throws -> LibrusXMLElement {
-        let doc = try SwiftSoup.parse(text, "", Parser.xmlParser())
+    /// Tolerancyjne parsowanie (`HTMLDocument.parseXML`, jak Jsoup w trybie XML) — gdy odpowiedź
+    /// nie jest poprawnym XML-em (np. niezakodowany `&`, niedomknięte znaczniki).
+    static func parseLenient(_ text: String) -> LibrusXMLElement {
+        let doc = HTMLDocument.parseXML(text)
         let root = LibrusXMLElement(name: "#document")
-        func convert(_ node: SwiftSoup.Node, into parent: LibrusXMLElement) {
-            if let t = node as? TextNode {
-                parent.nodes.append(.text(t.getWholeText()))
-            } else if let c = node as? DataNode {
-                parent.nodes.append(.text(c.getWholeData()))
-            } else if let e = node as? SwiftSoup.Element {
+        func convert(_ node: HTMLNode, into parent: LibrusXMLElement) {
+            if let t = node as? HTMLTextNode {
+                parent.nodes.append(.text(t.wholeText))
+            } else if let d = node as? HTMLDataNode {
+                parent.nodes.append(.text(d.data))
+            } else if let e = node as? HTMLElement {
                 var attrs: [String: String] = [:]
-                if let a = e.getAttributes() {
-                    for attr in a { attrs[attr.getKey()] = attr.getValue() }
-                }
-                let el = LibrusXMLElement(name: e.tagName(), attributes: attrs)
+                for attr in e.attributes { attrs[attr.name] = attr.value }
+                let el = LibrusXMLElement(name: e.tagName, attributes: attrs)
                 el.parent = parent
                 parent.nodes.append(.element(el))
-                for child in e.getChildNodes() { convert(child, into: el) }
+                for child in e.childNodes { convert(child, into: el) }
             }
         }
-        for child in doc.getChildNodes() { convert(child, into: root) }
+        for child in doc.childNodes { convert(child, into: root) }
         return root
     }
 

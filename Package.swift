@@ -13,17 +13,16 @@ let package = Package(
         .library(name: "SzkolnyKit", targets: ["SzkolnyKit"]),
         .library(name: "SzkolnyEdziennik", targets: ["SzkolnyEdziennik"]),
     ],
-    // Tylko Swift i frameworki systemowe (Foundation, CryptoKit, Security, CommonCrypto).
-    dependencies: [
-        .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
-    ],
+    // Brak zależności zewnętrznych: tylko Swift i frameworki systemowe
+    // (Foundation, CryptoKit, Security, CommonCrypto). Parser HTML jest częścią SzkolnyKit.
+    dependencies: [],
     targets: [
         // Rdzeń: modele, magazyn danych, synchronizacja, narzędzia (bez zależności od UI).
         .target(name: "SzkolnyKit"),
         // Implementacje e-dzienników — każdy w osobnym module.
-        .target(name: "SzkolnyLibrus", dependencies: ["SzkolnyKit", "SwiftSoup"]),
+        .target(name: "SzkolnyLibrus", dependencies: ["SzkolnyKit"]),
         .target(name: "SzkolnyVulcan", dependencies: ["SzkolnyKit"]),
-        .target(name: "SzkolnyMobidziennik", dependencies: ["SzkolnyKit", "SwiftSoup"]),
+        .target(name: "SzkolnyMobidziennik", dependencies: ["SzkolnyKit"]),
         .target(name: "SzkolnyPodlasie", dependencies: ["SzkolnyKit"]),
         .target(name: "SzkolnyUsos", dependencies: ["SzkolnyKit"]),
         // Rejestr wszystkich e-dzienników (używany przez aplikację).

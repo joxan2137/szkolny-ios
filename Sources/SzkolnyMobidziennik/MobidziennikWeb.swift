@@ -8,7 +8,6 @@
 //
 
 import Foundation
-import SwiftSoup
 import SzkolnyKit
 
 extension MobidziennikData {
@@ -107,33 +106,35 @@ extension MobidziennikData {
 
     func parseWebGrades(_ text: String) throws {
         guard let profile = data.profile else { return }
-        let doc = try SwiftSoup.parse(text)
-        let elements = try doc.select("table.spis a, table.spis span, table.spis div")
+        let doc = HTMLDocument.parse(text)
+        let elements = doc.select("table.spis a, table.spis span, table.spis div")
 
         var gradeCategory = ""
         var gradeColor = -1
         var subjectName = ""
         var details: [Int64: GradeDetails] = [:]
 
-        for e in elements.array() {
-            switch e.tagName() {
+        // Wyrażenia regularne działają na kodzie HTML elementów. Na Androidzie Jsoup formatował go
+        // („pretty print”), zwijając białe znaki do pojedynczych spacji — robimy to samo.
+        for e in elements {
+            switch e.tagName {
             case "div":
-                if let m = try e.outerHtml().firstMatch(MobiRegex.gradesSubjectName) {
+                if let m = e.outerHtml.fixWhiteSpaces().firstMatch(MobiRegex.gradesSubjectName) {
                     subjectName = m[1].trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             case "span":
-                if let m = try e.attr("style").firstMatch(MobiRegex.gradesColor), let c = Colors.fromCss(m[1]) {
+                if let m = e.attr("style").firstMatch(MobiRegex.gradesColor), let c = Colors.fromCss(m[1]) {
                     gradeColor = c
                 }
-                if let m = try e.outerHtml().firstMatch(MobiRegex.gradesCategory) {
+                if let m = e.outerHtml.fixWhiteSpaces().firstMatch(MobiRegex.gradesCategory) {
                     gradeCategory = m[1]
                 }
             case "a":
-                guard let gradeId = Int64(try e.attr("rel")) else { continue }
+                guard let gradeId = Int64(e.attr("rel")) else { continue }
                 var addedDate: Int64?
                 var semester = 1
 
-                let html = try e.html()
+                let html = e.html.fixWhiteSpaces()
                 let classAverage = html.firstMatch(MobiRegex.gradesClassAverage).flatMap { Float($0[1]) }
 
                 if let m = html.firstMatch(MobiRegex.gradesAddedDate) {
@@ -229,7 +230,7 @@ extension MobidziennikData {
         var types: [String: String] = [:]
         var typeSymbols: [String] = []
         if let legend = text.firstMatch(MobiRegex.attendanceTypes)?[1] {
-            // SwiftSoup/serwer mogą zapisać `<br/>` różnie — dzielimy po dowolnym wariancie
+            // serwer może zapisać `<br/>` różnie — dzielimy po dowolnym wariancie
             for item in legend.replacingRegex(MobiRegex.htmlBr, with: "\u{1}").components(separatedBy: "\u{1}") {
                 var it = item.trimmingCharacters(in: .whitespacesAndNewlines)
                 while it.hasSuffix(",") { it.removeLast() }

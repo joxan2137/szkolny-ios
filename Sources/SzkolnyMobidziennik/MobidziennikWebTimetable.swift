@@ -9,7 +9,6 @@
 //
 
 import Foundation
-import SwiftSoup
 import SzkolnyKit
 
 /// Parser jednej strony planu lekcji.
@@ -28,12 +27,12 @@ struct MobidziennikTimetableParser {
 
     mutating func readRangesH(_ html: String) throws {
         guard let htmlH = html.firstMatch(MobiRegex.timetableTop)?[0] else { return }
-        let doc = try SwiftSoup.parse(htmlH)
+        let doc = HTMLDocument.parse(htmlH)
         var posH: Float = 0
-        for el in try doc.select("div > div").array() {
-            let css = MobiParse.css(try el.attr("style"))
+        for el in doc.select("div > div") {
+            let css = MobiParse.css(el.attr("style"))
             guard let width = MobiParse.percent(css["width"]) else { continue }
-            guard let value = Self.stringToDate(try el.attr("title")) else { continue }
+            guard let value = Self.stringToDate(el.attr("title")) else { continue }
             rangesH.append((posH...(posH + width), value))
             posH += width
         }
@@ -41,11 +40,11 @@ struct MobidziennikTimetableParser {
 
     mutating func readRangesV(_ html: String) throws {
         guard let htmlV = html.firstMatch(MobiRegex.timetableLeft)?[0] else { return }
-        let doc = try SwiftSoup.parse(htmlV)
-        for el in try doc.select("div > div").array() {
-            let css = MobiParse.css(try el.attr("style"))
+        let doc = HTMLDocument.parse(htmlV)
+        for el in doc.select("div > div") {
+            let css = MobiParse.css(el.attr("style"))
             guard let top = MobiParse.percent(css["top"]) else { continue }
-            let values = try el.text().components(separatedBy: " ")
+            let values = el.text.components(separatedBy: " ")
             guard let time = STime.fromHm(values[safe: 0]) else { continue }
             let num = Int(values[safe: 1] ?? "")
             hoursV[Int(top * 100)] = (time, num)
