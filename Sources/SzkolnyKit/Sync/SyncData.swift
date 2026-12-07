@@ -38,6 +38,11 @@ public enum RemoveModel: Hashable, Sendable {
 public struct SyncProgress: Sendable {
     public var fraction: Double
     public var text: String?
+
+    public init(fraction: Double, text: String? = nil) {
+        self.fraction = fraction
+        self.text = text
+    }
 }
 
 public final class SyncData: @unchecked Sendable {
