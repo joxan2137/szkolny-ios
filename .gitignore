@@ -6,3 +6,8 @@ DerivedData/
 .DS_Store
 *.ipa
 *.dSYM.zip
+# generowane przez XcodeGen
+App/Szkolny.xcodeproj/
+App/Info.plist
+build/
+Payload/

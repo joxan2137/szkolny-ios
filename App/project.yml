@@ -1,0 +1,81 @@
+# Projekt Xcode generowany przez XcodeGen: `cd App && xcodegen generate`
+name: Szkolny
+options:
+  bundleIdPrefix: io.github.joxan2137
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: pl
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+packages:
+  SzkolnyKit:
+    path: ..
+
+targets:
+  Szkolny:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+    dependencies:
+      - package: SzkolnyKit
+        product: SzkolnyEdziennik
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.joxan2137.szkolny
+        PRODUCT_NAME: Szkolny
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Szkolny
+        CFBundleDevelopmentRegion: pl
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - io.github.joxan2137.szkolny.sync
+        ITSAppUsesNonExemptEncryption: false
+        # uzupełniane przez skrypt „Embed git info” (wymóg licencji — patrz README)
+        SzkolnyGitCommit: ""
+        SzkolnyGitRemote: ""
+        SzkolnyGitDirty: "0"
+    postBuildScripts:
+      - name: Embed git info
+        script: bash "$SRCROOT/Scripts/embed-git-info.sh"
+        basedOnDependencyAnalysis: false
+
+schemes:
+  Szkolny:
+    build:
+      targets:
+        Szkolny: all
+    run:
+      config: Debug
+    archive:
+      config: Release
