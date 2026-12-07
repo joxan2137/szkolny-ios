@@ -97,30 +97,9 @@ struct UnseenDot: View {
     }
 }
 
-/// Widok pustego stanu (zastępuje `ContentUnavailableView` dostępny od iOS 17).
-struct EmptyStateView: View {
-    let systemImage: String
-    let title: String
-    var message: String?
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text(title).font(.headline)
-            if let message {
-                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity)
-    }
-}
-
 /// Pasek postępu synchronizacji.
 struct SyncProgressBanner: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
 
     var body: some View {
         if app.isSyncing {
@@ -135,26 +114,6 @@ struct SyncProgressBanner: View {
             .background(.bar)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-    }
-}
-
-/// Karta na ekranie głównym.
-struct Card<Content: View>: View {
-    let title: String
-    var systemImage: String?
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                if let systemImage { Image(systemName: systemImage).foregroundStyle(Color.accentColor) }
-                Text(title).font(.headline)
-                Spacer()
-            }
-            content
-        }
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemGroupedBackground)))
     }
 }
 

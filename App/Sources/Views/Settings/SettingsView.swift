@@ -7,7 +7,7 @@ import SwiftUI
 import SzkolnyEdziennik
 
 struct SettingsView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @AppStorage("appTheme") private var theme = 0
     @AppStorage("backgroundSyncEnabled") private var backgroundSync = true
     @AppStorage("syncIntervalMinutes") private var syncInterval = 60
@@ -34,7 +34,7 @@ struct SettingsView: View {
             Section(header: Text("Synchronizacja"),
                     footer: Text("iOS sam decyduje, kiedy uruchomić synchronizację w tle — podany odstęp jest wartością minimalną. Synchronizacja w tle wymaga włączonego „Odświeżania w tle” w ustawieniach systemu.")) {
                 Toggle("Synchronizacja w tle", isOn: $backgroundSync)
-                    .onChange(of: backgroundSync) { _ in BackgroundSync.schedule() }
+                    .onChange(of: backgroundSync) { BackgroundSync.schedule() }
                 if backgroundSync {
                     Picker("Co najmniej co", selection: $syncInterval) {
                         Text("30 minut").tag(30)
@@ -42,7 +42,7 @@ struct SettingsView: View {
                         Text("2 godziny").tag(120)
                         Text("4 godziny").tag(240)
                     }
-                    .onChange(of: syncInterval) { _ in BackgroundSync.schedule() }
+                    .onChange(of: syncInterval) { BackgroundSync.schedule() }
                 }
                 if let p = app.profile {
                     Toggle("Synchronizuj ten profil", isOn: Binding(
@@ -170,7 +170,7 @@ struct SettingsView: View {
 }
 
 struct GradesSettingsView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var newDontCount = ""
 
     private var config: GradesConfig { app.profile?.config.grades ?? GradesConfig() }
@@ -286,10 +286,11 @@ struct AboutView: View {
                 Link("Strona Szkolny.eu", destination: URL(string: "https://szkolny.eu/")!)
                 Link("Licencja GNU GPLv3", destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
             }
-            Section(header: Text("Biblioteki")) {
-                LabeledContent("SwiftSoup", value: "MIT")
-                LabeledContent("swift-crypto", value: "Apache 2.0")
-                LabeledContent("swift-certificates", value: "Apache 2.0")
+            Section(header: Text("Technologie"),
+                    footer: Text("Aplikacja nie korzysta z bibliotek zewnętrznych — wyłącznie z języka Swift i frameworków systemowych.")) {
+                LabeledContent("Interfejs", value: "SwiftUI, Swift Charts")
+                LabeledContent("Kryptografia", value: "CryptoKit, Security")
+                LabeledContent("Logowanie OAuth", value: "AuthenticationServices")
             }
             Section(footer: Text("Aplikacja nie jest powiązana z producentami e-dzienników (Librus, Vulcan, Mobidziennik, USOS, Platforma Edukacyjna Podlasie). Dane logowania są przechowywane wyłącznie na tym urządzeniu, w pęku kluczy iOS.")) {
                 EmptyView()

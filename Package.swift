@@ -8,7 +8,7 @@ import PackageDescription
 let package = Package(
     name: "SzkolnyKit",
     defaultLocalization: "pl",
-    platforms: [.iOS(.v16), .macOS(.v13)],
+    platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "SzkolnyKit", targets: ["SzkolnyKit"]),
         .library(name: "SzkolnyEdziennik", targets: ["SzkolnyEdziennik"]),

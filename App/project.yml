@@ -3,7 +3,7 @@ name: Szkolny
 options:
   bundleIdPrefix: io.github.joxan2137
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
   developmentLanguage: pl
   createIntermediateGroups: true
 

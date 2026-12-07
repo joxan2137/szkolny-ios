@@ -70,8 +70,9 @@ Moduł e-dziennika zależy tylko od `SzkolnyKit` (+ ewentualnie `SwiftSoup`, `sw
   `ApiError(.loginUserActionRequired, userAction: .oauth(url:callbackScheme:loginData:))`; aplikacja otworzy stronę,
   a następnie ponownie wywoła `firstLogin` z `loginData` + `oauthCallbackUrl`. Podczas zwykłej synchronizacji
   aplikacja ponawia `sync` z argumentem `oauthCallbackUrl`, który `SyncManager` wpisuje do `data.loginStore.data`.
-  `callbackScheme` to schemat (np. `app`) albo prefiks adresu (np. `szkolny://usos-oauth`); strona jest otwierana
-  w `WKWebView`, które przechwytuje przekierowanie.
+  `callbackScheme` to schemat (np. `app`) albo prefiks adresu z własnym schematem (np. `szkolny://usos-oauth`);
+  strona jest otwierana w systemowym `ASWebAuthenticationSession` (sesja efemeryczna), który przechwytuje
+  przekierowanie na ten schemat — adres zwrotny musi więc używać własnego schematu, nie `http(s)`.
 * `data.setSeenMetadata` działa jak `setSeenMetadataList` z Androida: istniejące metadane dostają nową wartość `seen`,
   nowe są dodawane z podanymi flagami `seen`/`notified`.
 * Formularz logowania w aplikacji jest generowany z `static var loginModes: [LoginModeInfo]` — klucze pól

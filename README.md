@@ -61,7 +61,7 @@ open Szkolny.xcodeproj
 ```
 
 W Xcode wybierz swój zespół (Signing & Capabilities) i uruchom aplikację na symulatorze lub urządzeniu.
-Minimalna wersja systemu: iOS 16.
+Minimalna wersja systemu: iOS 17.
 
 Testy logiki (działają na macOS i Linuksie):
 
@@ -86,9 +86,9 @@ Zgodnie z zasadami oryginalnego projektu:
   zbudowana z czystej, opublikowanej rewizji publicznego repozytorium na GitHubie. Kompilacje „debug” wyświetlają
   jedynie jednorazową informację.
 
-Wykorzystane biblioteki: [SwiftSoup](https://github.com/scinfu/SwiftSoup) (MIT),
-[swift-crypto](https://github.com/apple/swift-crypto) i [swift-certificates](https://github.com/apple/swift-certificates)
-(Apache 2.0). Ikona aplikacji pochodzi z oryginalnego projektu Szkolny.eu (GPLv3).
+Projekt nie ma żadnych zależności zewnętrznych — używa wyłącznie Swifta i frameworków Apple
+(SwiftUI, Observation, Swift Charts, AuthenticationServices, CryptoKit, Security, CommonCrypto).
+Ikona aplikacji pochodzi z oryginalnego projektu Szkolny.eu (GPLv3).
 
 ## Bezpieczeństwo i prywatność
 

@@ -8,7 +8,7 @@ import QuickLook
 import SzkolnyEdziennik
 
 struct MessagesView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var folder = Message.typeReceived
     @State private var query = ""
     @State private var compose: ComposeDraft?
@@ -33,7 +33,7 @@ struct MessagesView: View {
             .listRowInsets(EdgeInsets())
 
             if list.isEmpty {
-                EmptyStateView(systemImage: "tray", title: "Brak wiadomości").listRowBackground(Color.clear)
+                ContentUnavailableView("Brak wiadomości", systemImage: "tray").listRowBackground(Color.clear)
             }
             ForEach(list) { m in
                 NavigationLink { MessageDetailView(messageId: m.id) } label: { MessageRow(message: m, sender: senderLine(m)) }
@@ -59,7 +59,7 @@ struct MessagesView: View {
         .searchable(text: $query, prompt: "Szukaj w wiadomościach")
         .navigationTitle("Wiadomości")
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { compose = ComposeDraft() } label: { Image(systemName: "square.and.pencil") }
                     .accessibilityLabel("Nowa wiadomość")
             }
@@ -82,7 +82,7 @@ struct MessagesView: View {
 }
 
 struct MessageRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let message: Message
     let sender: String
 
@@ -114,7 +114,7 @@ struct MessageRow: View {
 }
 
 struct MessageDetailView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     let messageId: Int64
     @State private var loading = false
@@ -142,7 +142,7 @@ struct MessageDetailView: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                EmptyStateView(systemImage: "envelope", title: "Wiadomość nie istnieje")
+                ContentUnavailableView("Wiadomość nie istnieje", systemImage: "envelope")
             }
         }
         .navigationTitle("Wiadomość")
@@ -150,7 +150,7 @@ struct MessageDetailView: View {
         .quickLookPreview($previewURL)
         .toolbar {
             if let m = message {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         app.updateData { d in
                             if let i = d.messages.firstIndex(where: { $0.id == m.id }) { d.messages[i].isStarred.toggle() }
@@ -307,7 +307,7 @@ struct ComposeDraft: Identifiable {
 }
 
 struct ComposeMessageView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var draft: ComposeDraft
     @State private var loadingRecipients = false
@@ -388,7 +388,7 @@ struct ComposeMessageView: View {
 }
 
 struct RecipientPickerView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Binding var selection: Set<Int64>
     @State private var query = ""
@@ -401,8 +401,7 @@ struct RecipientPickerView: View {
         let groups = Dictionary(grouping: teachers) { t in Teacher.types.first { t.isType($0) } ?? Teacher.typeOther }
         List {
             if teachers.isEmpty {
-                EmptyStateView(systemImage: "person.crop.circle.badge.questionmark", title: "Brak odbiorców",
-                               message: "Lista odbiorców nie została jeszcze pobrana.")
+                ContentUnavailableView("Brak odbiorców", systemImage: "person.crop.circle.badge.questionmark", description: Text("Lista odbiorców nie została jeszcze pobrana."))
                     .listRowBackground(Color.clear)
             }
             ForEach(groups.keys.sorted(), id: \.self) { type in

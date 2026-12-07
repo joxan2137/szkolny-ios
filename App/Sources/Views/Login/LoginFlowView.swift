@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import WebKit
+import AuthenticationServices
 import SzkolnyEdziennik
 
 /// Proces dodawania konta: wybór e-dziennika → sposób logowania → formularz → wybór profili.
@@ -132,8 +132,7 @@ struct LoginModeChooserView: View {
         } else {
             List {
                 if modes.isEmpty {
-                    EmptyStateView(systemImage: "exclamationmark.triangle", title: "Brak obsługi",
-                                   message: "Ten e-dziennik nie jest jeszcze obsługiwany w wersji na iOS.")
+                    ContentUnavailableView("Brak obsługi", systemImage: "exclamationmark.triangle", description: Text("Ten e-dziennik nie jest jeszcze obsługiwany w wersji na iOS."))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(modes) { mode in
@@ -165,7 +164,7 @@ struct LoginModeChooserView: View {
 
 /// Formularz logowania.
 struct LoginFormView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let type: LoginType
     let info: LoginModeInfo
     let onDone: () -> Void
@@ -225,17 +224,11 @@ struct LoginFormView: View {
                 values[f.key] = f.defaultValue ?? ""
             }
         }
-        .sheet(item: $webLogin) { req in
-            NavigationStack {
-                WebLoginView(request: req) { url in
-                    webLogin = nil
-                    if let url {
-                        var data = req.loginData
-                        data["oauthCallbackUrl"] = .string(url.absoluteString)
-                        Task { await login(with: data) }
-                    }
-                }
-            }
+        .webLogin($webLogin) { req, url in
+            guard let url else { return }
+            var data = req.loginData
+            data["oauthCallbackUrl"] = .string(url.absoluteString)
+            Task { await login(with: data) }
         }
         .navigationDestination(isPresented: $showProfiles) {
             if let found { ProfileSelectView(found: found, onDone: onDone) }
@@ -337,7 +330,7 @@ struct FoundProfiles {
 
 /// Wybór profili (uczniów) do dodania.
 struct ProfileSelectView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let found: FoundProfiles
     let onDone: () -> Void
     @State private var selected: Set<Int> = []
@@ -399,9 +392,15 @@ struct ProfileSelectView: View {
 struct WebLoginRequest: Identifiable {
     let id = UUID()
     let url: String
-    /// Schemat (np. `szkolny`) lub prefiks adresu (np. `http://localhost/bar`), który kończy logowanie.
+    /// Schemat (np. `app`) lub prefiks adresu (np. `szkolny://usos-oauth`), który kończy logowanie.
     let callback: String
     let loginData: JSONDict
+
+    /// Schemat adresu zwrotnego przechwytywany przez `ASWebAuthenticationSession`.
+    var callbackScheme: String {
+        guard callback.contains(":") else { return callback }
+        return URL(string: callback)?.scheme ?? String(callback.prefix { $0 != ":" })
+    }
 
     func matches(_ url: URL) -> Bool {
         guard !callback.isEmpty else { return false }
@@ -410,79 +409,31 @@ struct WebLoginRequest: Identifiable {
     }
 }
 
-/// Strona logowania w WKWebView — przechwytuje przekierowanie na adres zwrotny.
-struct WebLoginView: View {
-    let request: WebLoginRequest
-    let onFinish: (URL?) -> Void
-    @State private var isLoading = true
+/// Logowanie w systemowym oknie przeglądarki (`ASWebAuthenticationSession`).
+/// Sesja jest efemeryczna — nie współdzieli ciasteczek z Safari, tak jak wcześniejszy WebView.
+private struct WebLoginModifier: ViewModifier {
+    @Binding var request: WebLoginRequest?
+    let onFinish: (WebLoginRequest, URL?) -> Void
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
-    var body: some View {
-        WebView(request: request, isLoading: $isLoading, onCallback: { onFinish($0) })
-            .ignoresSafeArea(edges: .bottom)
-            .navigationTitle("Logowanie")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { onFinish(nil) } }
-                ToolbarItem(placement: .navigationBarTrailing) { if isLoading { ProgressView() } }
+    func body(content: Content) -> some View {
+        content.task(id: request?.id) {
+            guard let req = request else { return }
+            var callbackURL: URL?
+            if let url = URL(string: req.url) {
+                callbackURL = try? await webAuthenticationSession.authenticate(
+                    using: url, callbackURLScheme: req.callbackScheme, preferredBrowserSession: .ephemeral)
             }
+            request = nil
+            onFinish(req, callbackURL.flatMap { req.matches($0) ? $0 : nil })
+        }
     }
+}
 
-    struct WebView: UIViewRepresentable {
-        let request: WebLoginRequest
-        @Binding var isLoading: Bool
-        let onCallback: (URL) -> Void
-
-        func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-        func makeUIView(context: Context) -> WKWebView {
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = .nonPersistent()
-            let view = WKWebView(frame: .zero, configuration: config)
-            view.navigationDelegate = context.coordinator
-            if let url = URL(string: request.url) { view.load(URLRequest(url: url)) }
-            return view
-        }
-
-        func updateUIView(_ uiView: WKWebView, context: Context) {}
-
-        final class Coordinator: NSObject, WKNavigationDelegate {
-            let parent: WebView
-            private var finished = false
-            init(_ parent: WebView) { self.parent = parent }
-
-            func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-                if let url = action.request.url, parent.request.matches(url) {
-                    decisionHandler(.cancel)
-                    if !finished {
-                        finished = true
-                        parent.onCallback(url)
-                    }
-                    return
-                }
-                decisionHandler(.allow)
-            }
-
-            func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-                parent.isLoading = true
-            }
-
-            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-                parent.isLoading = false
-            }
-
-            func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-                parent.isLoading = false
-            }
-
-            func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-                parent.isLoading = false
-                // przekierowanie na nieistniejący adres zwrotny (np. localhost) kończy się błędem — sprawdź adres
-                if let url = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL, parent.request.matches(url), !finished {
-                    finished = true
-                    parent.onCallback(url)
-                }
-            }
-        }
+extension View {
+    /// Otwiera stronę logowania OAuth, gdy `request` nie jest `nil`; po zakończeniu wywołuje `onFinish`
+    /// z adresem zwrotnym (albo `nil`, jeśli użytkownik anulował logowanie).
+    func webLogin(_ request: Binding<WebLoginRequest?>, onFinish: @escaping (WebLoginRequest, URL?) -> Void) -> some View {
+        modifier(WebLoginModifier(request: request, onFinish: onFinish))
     }
 }

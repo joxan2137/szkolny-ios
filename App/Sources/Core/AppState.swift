@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import SwiftUI
+import Observation
 import SzkolnyEdziennik
 
 /// Komunikat do wyświetlenia w alercie.
@@ -16,24 +16,29 @@ struct AlertItem: Identifiable {
 
 /// Globalny stan aplikacji: profile, dane bieżącego profilu, synchronizacja.
 @MainActor
-final class AppState: ObservableObject {
+@Observable
+final class AppState {
     let store = Services.store
     let syncManager = Services.sync
 
-    @Published private(set) var profiles: [Profile] = []
-    @Published private(set) var currentProfileId: Int?
+    private(set) var profiles: [Profile] = []
+    private(set) var currentProfileId: Int?
     /// Dane bieżącego profilu.
-    @Published private(set) var data = ProfileData(profileId: -1)
-    @Published private(set) var isSyncing = false
-    @Published private(set) var syncProgress: SyncProgress?
-    @Published var alert: AlertItem?
+    private(set) var data = ProfileData(profileId: -1)
+    private(set) var isSyncing = false
+    private(set) var syncProgress: SyncProgress?
+    var alert: AlertItem?
     /// Ostrzeżenia z ostatniej synchronizacji (niekrytyczne błędy endpointów).
-    @Published private(set) var lastWarnings: [ApiError] = []
+    private(set) var lastWarnings: [ApiError] = []
     /// Wymagane ponowne logowanie w przeglądarce (np. wygasła autoryzacja OAuth).
-    @Published var webLogin: WebLoginRequest?
-    private var webLoginFeatures: Set<FeatureType> = []
+    var webLogin: WebLoginRequest?
+    @ObservationIgnored private var webLoginFeatures: Set<FeatureType> = []
 
-    @AppStorage("currentProfileId") private var storedProfileId: Int = -1
+    /// Ostatnio wybrany profil (zapamiętany między uruchomieniami).
+    private var storedProfileId: Int {
+        get { UserDefaults.standard.object(forKey: "currentProfileId") as? Int ?? -1 }
+        set { UserDefaults.standard.set(newValue, forKey: "currentProfileId") }
+    }
 
     init() {
         reload()

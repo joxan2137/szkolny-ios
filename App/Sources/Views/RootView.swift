@@ -7,7 +7,7 @@ import SwiftUI
 import SzkolnyEdziennik
 
 struct RootView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var buildValidation: BuildInfo.Validation?
     @AppStorage("buildInfoShownFor") private var buildInfoShownFor = ""
 
@@ -21,8 +21,11 @@ struct RootView: View {
                 MainTabView()
             }
         }
-        .alert(item: $app.alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
+        .alert(app.alert?.title ?? "", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } }),
+               presenting: app.alert) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { item in
+            Text(item.message)
         }
         .task {
             let v = await BuildInfo.shared.validate()
@@ -46,30 +49,25 @@ struct BuildInvalidView: View {
     let message: String
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.orange)
-            Text("Informacja dotycząca wersji aplikacji")
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label("Informacja dotycząca wersji aplikacji", systemImage: "exclamationmark.shield.fill")
+        } description: {
             Text(message)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+        } actions: {
             Link("Kod źródłowy oryginalnej aplikacji", destination: URL(string: "https://github.com/szkolny-eu/szkolny-android")!)
         }
-        .padding(32)
     }
 }
 
 struct MainTabView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var tab = Tab.home
     @State private var moreDestination: MoreDestination?
 
     enum Tab: Hashable { case home, timetable, grades, agenda, more }
 
     var body: some View {
+        @Bindable var app = app
         TabView(selection: $tab) {
             HomeView(selectTab: { tab = $0 })
                 .tabItem { Label("Start", systemImage: "house") }
@@ -102,11 +100,7 @@ struct MainTabView: View {
             await NotificationService.requestAuthorization()
             BackgroundSync.schedule()
         }
-        .sheet(item: $app.webLogin) { req in
-            NavigationStack {
-                WebLoginView(request: req) { app.finishWebLogin($0) }
-            }
-        }
+        .webLogin($app.webLogin) { _, url in app.finishWebLogin(url) }
         .onReceive(NotificationCenter.default.publisher(for: .openFromNotification)) { note in
             guard let pid = note.userInfo?["profileId"] as? Int, let rawType = note.userInfo?["type"] as? Int,
                   let type = MetadataType(rawValue: rawType) else { return }
@@ -128,7 +122,7 @@ struct MainTabView: View {
 
 /// Przełącznik profili (menu w pasku narzędzi).
 struct ProfileMenu: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var showAddAccount = false
 
     var body: some View {
@@ -161,14 +155,14 @@ struct ProfileMenu: View {
 
 /// Wspólne elementy paska narzędzi: profil + przycisk synchronizacji.
 struct CommonToolbar: ToolbarContent {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     var features: Set<FeatureType> = []
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarLeading) {
+        ToolbarItem(placement: .topBarLeading) {
             ProfileMenu()
         }
-        ToolbarItem(placement: .navigationBarTrailing) {
+        ToolbarItem(placement: .topBarTrailing) {
             Button {
                 Task { await app.refresh(features: features) }
             } label: {

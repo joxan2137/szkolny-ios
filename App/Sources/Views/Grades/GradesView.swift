@@ -4,10 +4,11 @@
 //
 
 import SwiftUI
+import Charts
 import SzkolnyEdziennik
 
 struct GradesView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var semesterFilter = 0 // 0 = cały rok, 1, 2
     @State private var search = ""
 
@@ -56,8 +57,7 @@ struct GradesView: View {
                     .listRowInsets(EdgeInsets())
                 }
                 if groups.isEmpty {
-                    EmptyStateView(systemImage: "graduationcap", title: "Brak ocen",
-                                   message: app.isSyncing ? "Trwa synchronizacja…" : "Nie masz jeszcze żadnych ocen w tym okresie.")
+                    ContentUnavailableView("Brak ocen", systemImage: "graduationcap", description: Text(app.isSyncing ? "Trwa synchronizacja…" : "Nie masz jeszcze żadnych ocen w tym okresie."))
                         .listRowBackground(Color.clear)
                 } else {
                     summarySection(groups)
@@ -79,7 +79,7 @@ struct GradesView: View {
             .navigationTitle("Oceny")
             .toolbar {
                 CommonToolbar(features: [.grades])
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { GradesSettingsView() } label: { Image(systemName: "slider.horizontal.3") }
                         .accessibilityLabel("Ustawienia ocen")
                 }
@@ -128,7 +128,7 @@ struct GradesView: View {
 }
 
 private struct SubjectRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let subject: Subject
     let grades: [Grade]
     let average: Float?
@@ -164,7 +164,7 @@ private struct SubjectRow: View {
 }
 
 struct SubjectGradesView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let subjectId: Int64
 
     var body: some View {
@@ -175,6 +175,7 @@ struct SubjectGradesView: View {
         List {
             Section {
                 averagesGrid(avg, manager: manager)
+                gradesChart(grades, manager: manager, average: avg.yearAverage)
                 NavigationLink {
                     GradesEditorView(subjectId: subjectId)
                 } label: {
@@ -223,6 +224,38 @@ struct SubjectGradesView: View {
         .font(.subheadline)
     }
 
+    /// Oceny w czasie (Swift Charts) z linią średniej.
+    @ViewBuilder
+    private func gradesChart(_ grades: [Grade], manager: GradesManager, average: Float?) -> some View {
+        let points = grades.filter { $0.type == Grade.typeNormal && manager.gradeValue($0) > 0 }
+        if points.count >= 2 {
+            Chart {
+                ForEach(points) { g in
+                    PointMark(x: .value("Data", Date(millis: g.addedDate)), y: .value("Ocena", Double(manager.gradeValue(g))))
+                        .foregroundStyle(Color(argb: manager.gradeColor(g)))
+                        .symbolSize(70)
+                }
+                if let average, average > 0 {
+                    RuleMark(y: .value("Średnia", Double(average)))
+                        .foregroundStyle(.secondary)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
+                        .annotation(position: .top, alignment: .leading) {
+                            Text("średnia \(GradesManager.format(average))").font(.caption2).foregroundStyle(.secondary)
+                        }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                }
+            }
+            .frame(height: 150)
+            .padding(.vertical, 6)
+            .accessibilityLabel("Wykres ocen")
+        }
+    }
+
     private func averageRow(_ title: String, _ avg: Float?, _ proposed: Grade?, _ final: Grade?, _ manager: GradesManager) -> some View {
         GridRow {
             Text(title)
@@ -234,7 +267,7 @@ struct SubjectGradesView: View {
 }
 
 struct GradeRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let grade: Grade
 
     var body: some View {
@@ -264,7 +297,7 @@ struct GradeRow: View {
 }
 
 struct GradeDetailView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let grade: Grade
 
     var body: some View {
@@ -303,7 +336,7 @@ struct GradeDetailView: View {
 
 /// Symulator: zmiana / dodanie ocen i podgląd średniej (odpowiednik edytora ocen z Androida).
 struct GradesEditorView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let subjectId: Int64
     @State private var grades: [Grade] = []
     @State private var semester = 1

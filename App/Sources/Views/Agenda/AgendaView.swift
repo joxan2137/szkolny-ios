@@ -8,7 +8,7 @@ import QuickLook
 import SzkolnyEdziennik
 
 struct AgendaView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var showPast = false
     @State private var hiddenTypes: Set<Int64> = []
     @State private var showAdd = false
@@ -34,8 +34,7 @@ struct AgendaView: View {
             let days = self.days
             List {
                 if days.isEmpty {
-                    EmptyStateView(systemImage: "calendar", title: "Brak wydarzeń",
-                                   message: "Nie ma żadnych nadchodzących sprawdzianów, zadań ani wydarzeń.")
+                    ContentUnavailableView("Brak wydarzeń", systemImage: "calendar", description: Text("Nie ma żadnych nadchodzących sprawdzianów, zadań ani wydarzeń."))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(days) { group in
@@ -59,7 +58,7 @@ struct AgendaView: View {
             .navigationTitle("Terminarz")
             .toolbar {
                 CommonToolbar(features: [.agenda, .homework])
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     filterMenu
                     Button { showAdd = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Dodaj wydarzenie")
@@ -97,7 +96,7 @@ struct AgendaView: View {
 }
 
 struct EventRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let event: Event
 
     var body: some View {
@@ -134,7 +133,7 @@ struct EventRow: View {
 }
 
 struct EventDetailView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     let eventId: Int64
     @State private var loadingBody = false
@@ -149,7 +148,7 @@ struct EventDetailView: View {
             if let event {
                 content(event)
             } else {
-                EmptyStateView(systemImage: "calendar.badge.minus", title: "Wydarzenie zostało usunięte")
+                ContentUnavailableView("Wydarzenie zostało usunięte", systemImage: "calendar.badge.minus")
             }
         }
         .navigationTitle(event.map { app.eventTypeName($0.type).capitalizedFirst } ?? "Wydarzenie")
@@ -237,7 +236,7 @@ struct EventDetailView: View {
 
 /// Dodawanie / edycja własnego wydarzenia.
 struct EventEditView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     let event: Event?
 
@@ -310,7 +309,7 @@ struct EventEditView: View {
 
 /// Lista zadań domowych.
 struct HomeworkView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var segment = 0
 
     var body: some View {
@@ -328,7 +327,7 @@ struct HomeworkView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
             if list.isEmpty {
-                EmptyStateView(systemImage: "book.closed", title: "Brak zadań domowych").listRowBackground(Color.clear)
+                ContentUnavailableView("Brak zadań domowych", systemImage: "book.closed").listRowBackground(Color.clear)
             }
             ForEach(list) { e in
                 NavigationLink { EventDetailView(eventId: e.id) } label: {

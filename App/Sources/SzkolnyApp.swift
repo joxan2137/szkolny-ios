@@ -42,17 +42,17 @@ extension Notification.Name {
 @main
 struct SzkolnyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @StateObject private var app = AppState()
+    @State private var app = AppState()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appTheme") private var theme = 0
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(app)
+                .environment(app)
                 .preferredColorScheme(theme == 1 ? .light : theme == 2 ? .dark : nil)
         }
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 // dane mogły się zmienić podczas synchronizacji w tle

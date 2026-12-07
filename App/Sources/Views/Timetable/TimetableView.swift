@@ -7,7 +7,7 @@ import SwiftUI
 import SzkolnyEdziennik
 
 struct TimetableView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var selectedDate = TimetableView.initialDate()
     @State private var requestedWeeks: Set<SDate> = []
 
@@ -44,11 +44,15 @@ struct TimetableView: View {
             Button { selectedDate = selectedDate.adding(days: -7) } label: { Image(systemName: "chevron.left") }
                 .accessibilityLabel("Poprzedni tydzień")
             Spacer()
-            VStack(spacing: 0) {
-                Text("\(weekStart.formattedShort) – \(weekStart.adding(days: 6).formattedShort)").font(.subheadline.bold())
-                if weekStart != SDate.today.weekStart {
-                    Button("Wróć do dzisiaj") { selectedDate = TimetableView.initialDate() }.font(.caption)
-                }
+            DatePicker("Dzień", selection: Binding(get: { selectedDate.foundationDate },
+                                                   set: { selectedDate = SDate(date: $0) }),
+                       displayedComponents: .date)
+                .labelsHidden()
+                .datePickerStyle(.compact)
+            if weekStart != SDate.today.weekStart {
+                Button("Dzisiaj") { selectedDate = TimetableView.initialDate() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
             }
             Spacer()
             Button { selectedDate = selectedDate.adding(days: 7) } label: { Image(systemName: "chevron.right") }
@@ -95,14 +99,20 @@ struct TimetableView: View {
             if lessons.isEmpty {
                 Section {
                     if app.data.hasTimetable(for: selectedDate) {
-                        EmptyStateView(systemImage: "sun.max", title: "Brak lekcji", message: "W tym dniu nie ma zajęć.")
+                        ContentUnavailableView("Brak lekcji", systemImage: "sun.max", description: Text("W tym dniu nie ma zajęć."))
                     } else if app.isSyncing {
-                        EmptyStateView(systemImage: "arrow.down.circle", title: "Pobieranie planu lekcji…")
+                        ContentUnavailableView {
+                            ProgressView("Pobieranie planu lekcji…")
+                        }
                     } else {
-                        EmptyStateView(systemImage: "calendar.badge.exclamationmark", title: "Brak planu lekcji",
-                                       message: "Plan lekcji na ten tydzień nie został jeszcze pobrany.")
-                        Button("Pobierz plan lekcji") { Task { await loadWeek(force: true) } }
-                            .frame(maxWidth: .infinity)
+                        ContentUnavailableView {
+                            Label("Brak planu lekcji", systemImage: "calendar.badge.exclamationmark")
+                        } description: {
+                            Text("Plan lekcji na ten tydzień nie został jeszcze pobrany.")
+                        } actions: {
+                            Button("Pobierz plan lekcji") { Task { await loadWeek(force: true) } }
+                                .buttonStyle(.borderedProminent)
+                        }
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -134,7 +144,7 @@ struct TimetableView: View {
             selectedDate = selectedDate.adding(days: v.translation.width < 0 ? 1 : -1)
         })
         .onAppear { markChangesSeen(lessons) }
-        .onChange(of: selectedDate) { _ in markChangesSeen(app.data.lessons(on: selectedDate)) }
+        .onChange(of: selectedDate) { markChangesSeen(app.data.lessons(on: selectedDate)) }
     }
 
     private func markChangesSeen(_ lessons: [Lesson]) {
@@ -159,7 +169,7 @@ struct TimetableView: View {
 }
 
 struct LessonRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let lesson: Lesson
     var events: [Event] = []
 
@@ -223,7 +233,7 @@ struct LessonRow: View {
 }
 
 struct LessonDetailView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let lesson: Lesson
 
     var body: some View {

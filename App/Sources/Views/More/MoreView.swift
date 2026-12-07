@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Charts
 import SzkolnyEdziennik
 
 /// Ekrany dostępne z zakładki „Więcej”.
@@ -12,7 +13,7 @@ enum MoreDestination: Hashable {
 }
 
 struct MoreView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Binding var destination: MoreDestination?
     @State private var path: [MoreDestination] = []
 
@@ -75,7 +76,7 @@ struct MoreView: View {
                 }
             }
         }
-        .onChange(of: destination) { d in
+        .onChange(of: destination) { _, d in
             guard let d else { return }
             path = [d]
             destination = nil
@@ -90,30 +91,24 @@ struct MoreView: View {
 
     private func row(_ d: MoreDestination, _ title: String, _ image: String, _ color: Color, badge: Int) -> some View {
         NavigationLink(value: d) {
-            HStack {
-                Image(systemName: image)
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(color))
+            Label {
                 Text(title)
-                Spacer()
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.caption.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.red))
-                }
+            } icon: {
+                Image(systemName: image)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 29, height: 29)
+                    .background(color, in: .rect(cornerRadius: 7))
             }
         }
+        .badge(badge)
     }
 }
 
 // MARK: - Zachowanie
 
 struct BehaviourView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var semester = 0
 
     var body: some View {
@@ -141,7 +136,7 @@ struct BehaviourView: View {
                 }
             }
             if list.isEmpty {
-                EmptyStateView(systemImage: "hand.thumbsup", title: "Brak uwag").listRowBackground(Color.clear)
+                ContentUnavailableView("Brak uwag", systemImage: "hand.thumbsup").listRowBackground(Color.clear)
             }
             ForEach(list) { n in
                 NoticeRow(notice: n)
@@ -164,7 +159,7 @@ struct BehaviourView: View {
 }
 
 struct NoticeRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let notice: Notice
 
     private var color: Color {
@@ -207,7 +202,7 @@ struct NoticeRow: View {
 // MARK: - Frekwencja
 
 struct AttendanceView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var mode = 0
     @State private var hidePresent = true
 
@@ -217,26 +212,26 @@ struct AttendanceView: View {
         let visible = hidePresent ? all.filter { $0.baseType != Attendance.typePresent } : all
         List {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: 20) {
+                    Gauge(value: Double(stats.presencePercent ?? 0), in: 0...100) {
+                        Text("Obecność")
+                    } currentValueLabel: {
+                        Text(stats.presencePercent.map { String(format: "%.0f", $0) } ?? "–")
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .tint(color(for: stats.presencePercent))
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(stats.presencePercent.map { String(format: "%.2f%%", $0) } ?? "–")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .font(.system(.title, design: .rounded).bold())
                             .foregroundStyle(color(for: stats.presencePercent))
-                        Text("obecności").foregroundStyle(.secondary)
-                    }
-                    if let p = stats.presencePercent {
-                        ProgressView(value: Double(p), total: 100).tint(color(for: p))
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 6) {
-                        ForEach(stats.counts.keys.sorted(), id: \.self) { base in
-                            HStack(spacing: 6) {
-                                Circle().fill(Color(argb: AttendanceStats.defaultColor(base))).frame(width: 10, height: 10)
-                                Text("\(AttendanceStats.typeName(base)): \(stats.counts[base] ?? 0)").font(.caption)
-                            }
-                        }
+                        Text("obecności, \(stats.total) wpisów").foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
+                if !stats.counts.isEmpty {
+                    AttendanceChart(stats: stats)
+                        .padding(.vertical, 8)
+                }
             }
 
             Picker("Widok", selection: $mode) {
@@ -249,7 +244,7 @@ struct AttendanceView: View {
             .listRowInsets(EdgeInsets())
 
             if visible.isEmpty {
-                EmptyStateView(systemImage: "person.crop.circle.badge.checkmark", title: "Brak wpisów frekwencji")
+                ContentUnavailableView("Brak wpisów frekwencji", systemImage: "person.crop.circle.badge.checkmark")
                     .listRowBackground(Color.clear)
             }
 
@@ -278,7 +273,7 @@ struct AttendanceView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Frekwencja")
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Toggle("Ukryj obecności", isOn: $hidePresent)
                 } label: {
@@ -308,8 +303,27 @@ struct AttendanceView: View {
     }
 }
 
+/// Udział typów obecności (Swift Charts).
+struct AttendanceChart: View {
+    let stats: AttendanceStats
+
+    var body: some View {
+        let types = stats.counts.keys.sorted()
+        Chart(types, id: \.self) { base in
+            SectorMark(angle: .value("Liczba", stats.counts[base] ?? 0), innerRadius: .ratio(0.6), angularInset: 1.5)
+                .cornerRadius(3)
+                .foregroundStyle(by: .value("Typ", AttendanceStats.typeName(base).capitalizedFirst))
+        }
+        .chartForegroundStyleScale(domain: types.map { AttendanceStats.typeName($0).capitalizedFirst },
+                                   range: types.map { Color(argb: AttendanceStats.defaultColor($0)) })
+        .chartLegend(position: .trailing, alignment: .center, spacing: 16)
+        .frame(height: 160)
+        .accessibilityLabel("Wykres frekwencji")
+    }
+}
+
 struct AttendanceRow: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let attendance: Attendance
 
     var body: some View {
@@ -341,7 +355,7 @@ struct AttendanceRow: View {
 // MARK: - Ogłoszenia
 
 struct AnnouncementsView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
 
     var body: some View {
         let showEnded = app.profile?.config.showEndedAnnouncements ?? false
@@ -351,7 +365,7 @@ struct AnnouncementsView: View {
             .sorted { ($0.startDate?.value ?? 0, $0.addedDate) > ($1.startDate?.value ?? 0, $1.addedDate) }
         List {
             if list.isEmpty {
-                EmptyStateView(systemImage: "megaphone", title: "Brak ogłoszeń").listRowBackground(Color.clear)
+                ContentUnavailableView("Brak ogłoszeń", systemImage: "megaphone").listRowBackground(Color.clear)
             }
             ForEach(list) { a in
                 NavigationLink { AnnouncementDetailView(announcementId: a.id) } label: {
@@ -378,7 +392,7 @@ struct AnnouncementsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Ogłoszenia")
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Toggle("Pokaż zakończone", isOn: Binding(
                         get: { app.profile?.config.showEndedAnnouncements ?? false },
@@ -399,7 +413,7 @@ struct AnnouncementsView: View {
 }
 
 struct AnnouncementDetailView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     let announcementId: Int64
     @State private var loading = false
 
@@ -441,7 +455,7 @@ struct AnnouncementDetailView: View {
 // MARK: - Nauczyciele
 
 struct TeachersView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var query = ""
 
     var body: some View {
@@ -495,7 +509,7 @@ struct TeachersView: View {
 // MARK: - Notatki
 
 struct NotesView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @State private var editing: Note?
     @State private var showNew = false
 
@@ -503,8 +517,7 @@ struct NotesView: View {
         let notes = app.data.notes.sorted { $0.addedDate > $1.addedDate }
         List {
             if notes.isEmpty {
-                EmptyStateView(systemImage: "note.text", title: "Brak notatek",
-                               message: "Notatki są przechowywane tylko na tym urządzeniu.")
+                ContentUnavailableView("Brak notatek", systemImage: "note.text", description: Text("Notatki są przechowywane tylko na tym urządzeniu."))
                     .listRowBackground(Color.clear)
             }
             ForEach(notes) { n in
@@ -525,7 +538,7 @@ struct NotesView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Notatki")
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showNew = true } label: { Image(systemName: "square.and.pencil") }
             }
         }
@@ -535,7 +548,7 @@ struct NotesView: View {
 }
 
 struct NoteEditView: View {
-    @EnvironmentObject var app: AppState
+    @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     let note: Note?
     @State private var topic = ""
