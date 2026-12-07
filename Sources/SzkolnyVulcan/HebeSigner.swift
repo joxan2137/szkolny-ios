@@ -9,8 +9,7 @@
 //
 
 import Foundation
-import Crypto
-import _CryptoExtras
+import SzkolnyKit
 
 /// Podpisywanie zapytań API Hebe.
 public enum HebeSigner {
@@ -26,26 +25,26 @@ public enum HebeSigner {
 
     /// Generuje nową parę kluczy RSA 2048 (odpowiednik `generateKeyPair()`).
     public static func generateKeyPair() throws -> KeyPair {
-        let key = try _RSA.Signing.PrivateKey(keySize: .bits2048)
-        let publicPem = key.publicKey.derRepresentation.base64EncodedString()
-        let privatePem = key.pkcs8DERRepresentation.base64EncodedString()
+        let key = try HebePrivateKey.generate()
+        let publicPem = try key.publicKey().spkiDER().base64EncodedString()
+        let privatePem = try key.pkcs8DER().base64EncodedString()
         return KeyPair(publicPem: publicPem, privatePem: privatePem, publicHash: publicHash(publicPem))
     }
 
     /// MD5 (hex, małe litery) tekstu klucza publicznego.
     public static func publicHash(_ publicPem: String) -> String {
-        Insecure.MD5.hash(data: Data(publicPem.utf8)).map { String(format: "%02x", $0) }.joined()
+        publicPem.md5
     }
 
     /// Wczytuje klucz prywatny zapisany jako Base64 (PKCS#8 lub PKCS#1).
-    public static func privateKey(_ privatePem: String) throws -> _RSA.Signing.PrivateKey {
+    public static func privateKey(_ privatePem: String) throws -> HebePrivateKey {
         let stripped = privatePem
             .replacingOccurrences(of: "-----BEGIN PRIVATE KEY-----", with: "")
             .replacingOccurrences(of: "-----END PRIVATE KEY-----", with: "")
         guard let der = Data(base64Encoded: stripped, options: .ignoreUnknownCharacters) else {
             throw HebeSignerError.invalidKey
         }
-        return try _RSA.Signing.PrivateKey(unsafeDERRepresentation: der)
+        return try HebePrivateKey(der: der)
     }
 
     /// Nagłówki podpisu zapytania (odpowiednik `getSignatureHeaders`), w kolejności:
@@ -55,7 +54,7 @@ public enum HebeSigner {
         try signatureHeaders(keyId: keyId, privateKey: privateKey(privatePem), body: body, requestPath: requestPath, date: date)
     }
 
-    public static func signatureHeaders(keyId: String, privateKey: _RSA.Signing.PrivateKey, body: String?, requestPath: String,
+    public static func signatureHeaders(keyId: String, privateKey: HebePrivateKey, body: String?, requestPath: String,
                                         date: Date) throws -> [(String, String)] {
         let canonicalUrl = try self.canonicalUrl(requestPath)
         let digest = body.map { self.digest($0) }
@@ -65,8 +64,7 @@ public enum HebeSigner {
 
         let headerNames = headers.map(\.0).joined(separator: " ")
         let headerValues = headers.map(\.1).joined()
-        let signature = try privateKey.signature(for: SHA256.hash(data: Data(headerValues.utf8)), padding: .insecurePKCS1v1_5)
-        let signatureValue = signature.rawRepresentation.base64EncodedString()
+        let signatureValue = try privateKey.signSHA256(Data(headerValues.utf8)).base64EncodedString()
 
         if let digest, let i = headers.firstIndex(where: { $0.0 == "Digest" }) {
             headers[i].1 = "SHA-256=\(digest)"
@@ -87,7 +85,7 @@ public enum HebeSigner {
 
     /// Base64(SHA-256(treść)).
     public static func digest(_ body: String) -> String {
-        Data(SHA256.hash(data: Data(body.utf8))).base64EncodedString()
+        Hashing.sha256(Data(body.utf8)).base64EncodedString()
     }
 
     /// Data w formacie `DateTimeFormatter.RFC_1123_DATE_TIME` (strefa GMT, dzień miesiąca bez zera wiodącego).

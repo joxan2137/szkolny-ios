@@ -8,8 +8,7 @@
 //
 
 import XCTest
-import Crypto
-import _CryptoExtras
+import SzkolnyKit
 @testable import SzkolnyVulcan
 
 final class HebeSignerTests: XCTestCase {
@@ -24,6 +23,7 @@ final class HebeSignerTests: XCTestCase {
     }
 
     func testSignatureWithBody() throws {
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         let headers = try HebeSigner.signatureHeaders(keyId: Self.keyId, privatePem: Self.privatePem, body: "{}",
                                                       requestPath: Self.fullUrl, date: Self.date)
         let h = dict(headers)
@@ -38,6 +38,7 @@ final class HebeSignerTests: XCTestCase {
     }
 
     func testSignatureWithoutBody() throws {
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         let headers = try HebeSigner.signatureHeaders(keyId: Self.keyId, privatePem: Self.privatePem, body: nil,
                                                       requestPath: Self.fullUrl, date: Self.date)
         let h = dict(headers)
@@ -52,14 +53,19 @@ final class HebeSignerTests: XCTestCase {
     }
 
     func testPrivateKeyWithPemHeaders() throws {
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         let wrapped = "-----BEGIN PRIVATE KEY-----\n" + Self.privatePem + "\n-----END PRIVATE KEY-----"
         let a = try HebeSigner.privateKey(wrapped)
         let b = try HebeSigner.privateKey(Self.privatePem)
-        XCTAssertEqual(a.publicKey.derRepresentation, b.publicKey.derRepresentation)
+        XCTAssertEqual(try a.publicKey().spkiDER(), try b.publicKey().spkiDER())
+        // klucz publiczny wyliczony z DER klucza prywatnego = klucz z Security
+        let privateDer = [UInt8](Data(base64Encoded: Self.privatePem)!)
+        XCTAssertEqual(DER.spki(fromPrivate: privateDer).map { Data($0) }, try b.publicKey().spkiDER())
         XCTAssertThrowsError(try HebeSigner.privateKey("not a key"))
     }
 
     func testGeneratedKeyPair() throws {
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         let pair = try HebeSigner.generateKeyPair()
         // MD5 tekstu klucza publicznego (hex)
         XCTAssertEqual(pair.publicHash, HebeSigner.publicHash(pair.publicPem))
@@ -67,7 +73,7 @@ final class HebeSignerTests: XCTestCase {
         XCTAssertNil(pair.publicHash.first { !"0123456789abcdef".contains($0) })
         // klucz publiczny: X.509 SubjectPublicKeyInfo, RSA 2048
         let publicDer = try XCTUnwrap(Data(base64Encoded: pair.publicPem))
-        let publicKey = try _RSA.Signing.PublicKey(derRepresentation: publicDer)
+        let publicKey = try HebePublicKey(der: publicDer)
         XCTAssertEqual(publicKey.keySizeInBits, 2048)
         XCTAssertTrue(publicDer.starts(with: [0x30, 0x82]))
         // klucz prywatny: PKCS#8 (nagłówek z identyfikatorem rsaEncryption)
@@ -79,8 +85,7 @@ final class HebeSignerTests: XCTestCase {
         let h = Dictionary(headers, uniquingKeysWith: { a, _ in a })
         let signature = try XCTUnwrap(h["Signature"]?.firstMatch("sha256withrsa\\(([^)]+)\\)")?[1])
         let signed = h["vCanonicalUrl"]! + h["Digest"]!.replacingOccurrences(of: "SHA-256=", with: "") + h["vDate"]!
-        XCTAssertTrue(publicKey.isValidSignature(_RSA.Signing.RSASignature(rawRepresentation: Data(base64Encoded: signature)!),
-                                                 for: SHA256.hash(data: Data(signed.utf8)), padding: .insecurePKCS1v1_5))
+        XCTAssertTrue(publicKey.isValidSHA256Signature(Data(base64Encoded: signature)!, for: Data(signed.utf8)))
         XCTAssertTrue(h["Signature"]!.hasPrefix("keyId=\"\(pair.publicHash),headers=\"vCanonicalUrl Digest vDate\""))
     }
 

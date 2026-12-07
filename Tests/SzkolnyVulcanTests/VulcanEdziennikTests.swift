@@ -15,8 +15,10 @@ final class VulcanEdziennikTests: XCTestCase {
     private var server: FakeHebeServer!
     private var edziennik: VulcanEdziennik!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        // atrapa serwera weryfikuje podpisy RSA — wymaga frameworka Security (platformy Apple)
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         VulcanEdziennik.firebaseToken = nil
         server = FakeHebeServer()
         server.installSyncRoutes()
@@ -30,7 +32,7 @@ final class VulcanEdziennikTests: XCTestCase {
 
     override func tearDown() {
         VulcanEdziennik.firebaseToken = nil
-        XCTAssertEqual(server.signatureFailures, [])
+        if let server { XCTAssertEqual(server.signatureFailures, []) }
         super.tearDown()
     }
 

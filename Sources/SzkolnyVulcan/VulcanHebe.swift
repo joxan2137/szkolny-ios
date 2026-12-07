@@ -9,7 +9,6 @@
 
 import Foundation
 import SzkolnyKit
-import _CryptoExtras
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -31,7 +30,7 @@ final class VulcanHebe {
     /// Bieżący czas (wstrzykiwany w testach).
     let now: () -> Date
 
-    private var cachedKey: (pem: String, key: _RSA.Signing.PrivateKey)?
+    private var cachedKey: (pem: String, key: HebePrivateKey)?
 
     init(session: VulcanSession, transport: VulcanTransport? = nil, now: @escaping () -> Date = { Date() }) {
         self.session = session
@@ -161,7 +160,7 @@ final class VulcanHebe {
 
     // MARK: - Zapytania
 
-    private func privateKey(_ pem: String) throws -> _RSA.Signing.PrivateKey {
+    private func privateKey(_ pem: String) throws -> HebePrivateKey {
         if let cachedKey, cachedKey.pem == pem { return cachedKey.key }
         let key = try HebeSigner.privateKey(pem)
         cachedKey = (pem, key)

@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import Crypto
 
 // MARK: - Tekst
 
@@ -50,9 +49,9 @@ public extension String {
     /// Suma kontrolna CRC32 (jak `java.util.zip.CRC32`).
     var crc32: Int64 { Int64(CRC32.checksum(Data(utf8))) }
 
-    var md5: String { Insecure.MD5.hash(data: Data(utf8)).map { String(format: "%02x", $0) }.joined() }
-    var sha1Hex: String { Insecure.SHA1.hash(data: Data(utf8)).map { String(format: "%02x", $0) }.joined() }
-    var sha256Hex: String { SHA256.hash(data: Data(utf8)).map { String(format: "%02x", $0) }.joined() }
+    var md5: String { Hashing.md5(Data(utf8)).hexString }
+    var sha1Hex: String { Hashing.sha1(Data(utf8)).hexString }
+    var sha256Hex: String { Hashing.sha256(Data(utf8)).hexString }
 
     /// Pierwsze dopasowanie wyrażenia regularnego — zwraca grupy (indeks 0 = całe dopasowanie).
     func firstMatch(_ pattern: String, options: NSRegularExpression.Options = []) -> [String]? {

@@ -13,40 +13,19 @@ let package = Package(
         .library(name: "SzkolnyKit", targets: ["SzkolnyKit"]),
         .library(name: "SzkolnyEdziennik", targets: ["SzkolnyEdziennik"]),
     ],
+    // Tylko Swift i frameworki systemowe (Foundation, CryptoKit, Security, CommonCrypto).
     dependencies: [
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"4.0.0"),
-        .package(url: "https://github.com/apple/swift-certificates.git", from: "1.0.0"),
     ],
     targets: [
         // Rdzeń: modele, magazyn danych, synchronizacja, narzędzia (bez zależności od UI).
-        .target(
-            name: "SzkolnyKit",
-            dependencies: [
-                .product(name: "Crypto", package: "swift-crypto"),
-            ]
-        ),
+        .target(name: "SzkolnyKit"),
         // Implementacje e-dzienników — każdy w osobnym module.
         .target(name: "SzkolnyLibrus", dependencies: ["SzkolnyKit", "SwiftSoup"]),
-        .target(
-            name: "SzkolnyVulcan",
-            dependencies: [
-                "SzkolnyKit",
-                "SwiftSoup",
-                .product(name: "Crypto", package: "swift-crypto"),
-                .product(name: "_CryptoExtras", package: "swift-crypto"),
-                .product(name: "X509", package: "swift-certificates"),
-            ]
-        ),
+        .target(name: "SzkolnyVulcan", dependencies: ["SzkolnyKit"]),
         .target(name: "SzkolnyMobidziennik", dependencies: ["SzkolnyKit", "SwiftSoup"]),
         .target(name: "SzkolnyPodlasie", dependencies: ["SzkolnyKit"]),
-        .target(
-            name: "SzkolnyUsos",
-            dependencies: [
-                "SzkolnyKit",
-                .product(name: "Crypto", package: "swift-crypto"),
-            ]
-        ),
+        .target(name: "SzkolnyUsos", dependencies: ["SzkolnyKit"]),
         // Rejestr wszystkich e-dzienników (używany przez aplikację).
         .target(
             name: "SzkolnyEdziennik",

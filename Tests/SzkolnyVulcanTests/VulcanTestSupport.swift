@@ -9,8 +9,6 @@
 
 import Foundation
 import XCTest
-import Crypto
-import _CryptoExtras
 import SzkolnyKit
 @testable import SzkolnyVulcan
 
@@ -23,8 +21,8 @@ enum VulcanTestEnv {
 
     /// Klucze z wektorów testowych hebe-jvm.
     static var keyPair: HebeSigner.KeyPair = {
-        let key = try! HebeSigner.privateKey(HebeSignerTests.privatePem)
-        let publicPem = key.publicKey.derRepresentation.base64EncodedString()
+        let privateDer = [UInt8](Data(base64Encoded: HebeSignerTests.privatePem, options: .ignoreUnknownCharacters)!)
+        let publicPem = Data(DER.spki(fromPrivate: privateDer)!).base64EncodedString()
         return HebeSigner.KeyPair(publicPem: publicPem, privatePem: HebeSignerTests.privatePem,
                                   publicHash: HebeSigner.publicHash(publicPem))
     }()
@@ -179,7 +177,7 @@ final class FakeHebeServer: @unchecked Sendable {
         if h["User-Agent"] != "Dart/2.10 (dart:io)" { fail("User-Agent") }
         if h["vOS"] != "Android" || h["vAPI"] != "1" || (h["vDeviceModel"] ?? "").isEmpty { fail("nagłówki v*") }
         guard let certificate, let publicDer = Data(base64Encoded: certificate),
-              let publicKey = try? _RSA.Signing.PublicKey(derRepresentation: publicDer) else {
+              let publicKey = try? HebePublicKey(der: publicDer) else {
             fail("brak certyfikatu")
             return
         }
@@ -189,7 +187,7 @@ final class FakeHebeServer: @unchecked Sendable {
         var signedHeaders = ["vCanonicalUrl"]
         var signed = expectedCanonical
         if let rawBody {
-            let digest = Data(SHA256.hash(data: Data(rawBody.utf8))).base64EncodedString()
+            let digest = Hashing.sha256(Data(rawBody.utf8)).base64EncodedString()
             if h["Digest"] != "SHA-256=\(digest)" { fail("Digest") }
             signedHeaders.append("Digest")
             signed += digest
@@ -208,8 +206,7 @@ final class FakeHebeServer: @unchecked Sendable {
         if match[1] != keyId { fail("keyId") }
         if match[2] != signedHeaders.joined(separator: " ") { fail("headers=\(match[2])") }
         guard let raw = Data(base64Encoded: match[3]),
-              publicKey.isValidSignature(_RSA.Signing.RSASignature(rawRepresentation: raw),
-                                         for: SHA256.hash(data: Data(signed.utf8)), padding: .insecurePKCS1v1_5) else {
+              publicKey.isValidSHA256Signature(raw, for: Data(signed.utf8)) else {
             return fail("nieprawidłowy podpis")
         }
     }

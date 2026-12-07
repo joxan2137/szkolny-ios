@@ -114,7 +114,8 @@ final class VulcanUtilTests: XCTestCase {
 
     // MARK: Kod QR
 
-    func testQrDecode() {
+    func testQrDecode() throws {
+        try XCTSkipUnless(VulcanQrDecoder.isSupported, "AES wymaga CommonCrypto (platformy Apple)")
         // zaszyfrowane niezależnie: openssl enc -aes-128-ecb -K hex("tDVS4ykCBBAeN33h") | base64
         let qr = "0unXyQkpR8nF2caJnra7iMKh3BfzsM9JNtkXNC3oMqwUh+AeD6qKg9EOWAf+vCMhQxTyGBqMUAaS/PeB0WQFehboGwvRp9cxZGoSUI1+kvhdzGb8rUovarogTVraZwqF"
         let decoded = VulcanEdziennik.decodeQr(qr)
@@ -128,7 +129,8 @@ final class VulcanUtilTests: XCTestCase {
         XCTAssertEqual(VulcanQrDecoder.focusFieldName, "devicePin")
     }
 
-    func testQrDecodeInvalid() {
+    func testQrDecodeInvalid() throws {
+        try XCTSkipUnless(VulcanQrDecoder.isSupported, "AES wymaga CommonCrypto (platformy Apple)")
         XCTAssertNil(VulcanEdziennik.decodeQr("nie-base64!"))
         XCTAssertNil(VulcanEdziennik.decodeQr(Data("1234567890abcdef".utf8).base64EncodedString()))
         XCTAssertNil(VulcanEdziennik.decodeQr(VulcanQrDecoder.encrypt("inny tekst")!))
@@ -241,6 +243,7 @@ final class VulcanUtilTests: XCTestCase {
     }
 
     func testBuildRequestHeaders() throws {
+        try XCTSkipUnless(HebePrivateKey.isSupported, "RSA wymaga frameworka Security (platformy Apple)")
         let data = VulcanTestEnv.syncData()
         let hebe = VulcanHebe(session: VulcanSession(data), transport: { _ in throw ApiError(.unknown) },
                               now: { Date(timeIntervalSince1970: 1612818309) })

@@ -8,9 +8,10 @@
 //
 
 import Foundation
-import Crypto
-import _CryptoExtras
 import SzkolnyKit
+#if canImport(CommonCrypto)
+import CommonCrypto
+#endif
 
 public enum VulcanQrDecoder {
     static let password = "tDVS4ykCBBAeN33h"
@@ -32,41 +33,41 @@ public enum VulcanQrDecoder {
     /// Klucz pola formularza, na którym należy ustawić fokus po zeskanowaniu kodu.
     public static let focusFieldName = "devicePin"
 
+    /// Czy platforma obsługuje AES (systemowy CommonCrypto).
+    public static var isSupported: Bool {
+        #if canImport(CommonCrypto)
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static func decrypt(_ content: String) -> String? {
         guard let input = Data(base64Encoded: content, options: .ignoreUnknownCharacters),
-              !input.isEmpty, input.count % 16 == 0 else { return nil }
-        let key = SymmetricKey(data: Data(password.utf8))
-        var output: [UInt8] = []
-        output.reserveCapacity(input.count)
-        let bytes = [UInt8](input)
-        var offset = 0
-        while offset < bytes.count {
-            var block = Array(bytes[offset..<offset + 16])
-            do { try AES.inversePermute(&block, key: key) } catch { return nil }
-            output += block
-            offset += 16
-        }
-        guard let pad = output.last, pad >= 1, pad <= 16, output.suffix(Int(pad)).allSatisfy({ $0 == pad }) else {
-            return nil
-        }
-        output.removeLast(Int(pad))
+              !input.isEmpty, input.count % 16 == 0,
+              let output = aesECB(input, encrypt: false) else { return nil }
         return String(decoding: output, as: UTF8.self)
     }
 
     /// Szyfrowanie (do testów i ewentualnego generowania kodów).
     static func encrypt(_ text: String) -> String? {
-        var bytes = [UInt8](text.utf8)
-        let pad = 16 - bytes.count % 16
-        bytes += [UInt8](repeating: UInt8(pad), count: pad)
-        let key = SymmetricKey(data: Data(password.utf8))
-        var output: [UInt8] = []
-        var offset = 0
-        while offset < bytes.count {
-            var block = Array(bytes[offset..<offset + 16])
-            do { try AES.permute(&block, key: key) } catch { return nil }
-            output += block
-            offset += 16
-        }
-        return Data(output).base64EncodedString()
+        aesECB(Data(text.utf8), encrypt: true)?.base64EncodedString()
+    }
+
+    /// AES-128/ECB/PKCS#7 (`AES/ECB/PKCS5Padding` w Javie) — CommonCrypto.
+    private static func aesECB(_ input: Data, encrypt: Bool) -> Data? {
+        #if canImport(CommonCrypto)
+        let key = [UInt8](password.utf8)
+        let bytes = [UInt8](input)
+        var output = [UInt8](repeating: 0, count: bytes.count + kCCBlockSizeAES128)
+        var written = 0
+        let status = CCCrypt(CCOperation(encrypt ? kCCEncrypt : kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                             CCOptions(kCCOptionECBMode | kCCOptionPKCS7Padding),
+                             key, key.count, nil, bytes, bytes.count, &output, output.count, &written)
+        guard status == CCCryptorStatus(kCCSuccess) else { return nil }
+        return Data(output.prefix(written))
+        #else
+        return nil
+        #endif
     }
 }

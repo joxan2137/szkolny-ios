@@ -9,7 +9,7 @@
 //
 
 import Foundation
-import Crypto
+import SzkolnyKit
 
 public struct OAuth1Signer: Sendable {
     public var consumerKey: String
@@ -110,8 +110,7 @@ public struct OAuth1Signer: Sendable {
 
     /// HMAC-SHA1 zakodowany w Base64.
     public static func hmacSHA1(_ text: String, key: String) -> String {
-        let mac = HMAC<Insecure.SHA1>.authenticationCode(for: Data(text.utf8), using: SymmetricKey(data: Data(key.utf8)))
-        return Data(mac).base64EncodedString()
+        Hashing.hmacSHA1(key: Data(key.utf8), message: Data(text.utf8)).base64EncodedString()
     }
 
     public static func signature(baseString: String, consumerSecret: String, tokenSecret: String?) -> String {
