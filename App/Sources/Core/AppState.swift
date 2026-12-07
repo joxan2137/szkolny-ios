@@ -29,6 +29,9 @@ final class AppState: ObservableObject {
     @Published var alert: AlertItem?
     /// Ostrzeżenia z ostatniej synchronizacji (niekrytyczne błędy endpointów).
     @Published private(set) var lastWarnings: [ApiError] = []
+    /// Wymagane ponowne logowanie w przeglądarce (np. wygasła autoryzacja OAuth).
+    @Published var webLogin: WebLoginRequest?
+    private var webLoginFeatures: Set<FeatureType> = []
 
     @AppStorage("currentProfileId") private var storedProfileId: Int = -1
 
@@ -113,11 +116,26 @@ final class AppState: ObservableObject {
             }
             lastWarnings = result.warnings
             NotificationService.post(result.notifications, multipleProfiles: profiles.count > 1)
+        } catch let e as ApiError {
+            if case .oauth(let url, let callback, let loginData)? = e.userAction {
+                webLoginFeatures = features
+                webLogin = WebLoginRequest(url: url, callback: callback, loginData: loginData)
+            } else if !silent {
+                show(e)
+            }
         } catch {
             if !silent { show(error) }
         }
         profiles = store.profiles().sorted { $0.id < $1.id }
         reloadData()
+    }
+
+    /// Kończy logowanie w przeglądarce rozpoczęte podczas synchronizacji.
+    func finishWebLogin(_ url: URL?) {
+        webLogin = nil
+        guard let url else { return }
+        let features = webLoginFeatures
+        Task { await refresh(features: features, arguments: ["oauthCallbackUrl": .string(url.absoluteString)]) }
     }
 
     /// Wykonuje operację na bieżącym profilu, pokazując błąd w alercie.

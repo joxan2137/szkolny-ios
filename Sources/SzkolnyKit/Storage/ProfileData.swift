@@ -237,8 +237,14 @@ public struct ProfileData: Codable, Sendable {
             metadata[m.key] = m
             if !m.notified { newlyAdded.append(m) }
         }
+        // jak `MetadataDao.setSeen` na Androidzie: aktualizacja istniejących, wstawienie nowych z ich flagą `notified`
         for m in sync.setSeenMetadata {
-            setSeen(m.thingType, m.thingId, m.seen)
+            if metadata[m.key] != nil {
+                setSeen(m.thingType, m.thingId, m.seen)
+            } else {
+                metadata[m.key] = m
+                if !m.notified { newlyAdded.append(m) }
+            }
         }
 
         // Sprzątanie metadanych usuniętych elementów (tylko dla typów, które łatwo sprawdzić)

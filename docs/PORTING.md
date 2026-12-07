@@ -68,7 +68,12 @@ Moduł e-dziennika zależy tylko od `SzkolnyKit` (+ ewentualnie `SwiftSoup`, `sw
 * Plan lekcji: argument `data.arguments?.getString("weekStart")` (`yyyy-MM-dd`) wskazuje tydzień do pobrania.
 * Logowanie przez przeglądarkę (OAuth, CAPTCHA): rzuć
   `ApiError(.loginUserActionRequired, userAction: .oauth(url:callbackScheme:loginData:))`; aplikacja otworzy stronę,
-  a następnie ponownie wywoła `firstLogin` z `loginData` + `oauthCallbackUrl`.
+  a następnie ponownie wywoła `firstLogin` z `loginData` + `oauthCallbackUrl`. Podczas zwykłej synchronizacji
+  aplikacja ponawia `sync` z argumentem `oauthCallbackUrl`, który `SyncManager` wpisuje do `data.loginStore.data`.
+  `callbackScheme` to schemat (np. `app`) albo prefiks adresu (np. `szkolny://usos-oauth`); strona jest otwierana
+  w `WKWebView`, które przechwytuje przekierowanie.
+* `data.setSeenMetadata` działa jak `setSeenMetadataList` z Androida: istniejące metadane dostają nową wartość `seen`,
+  nowe są dodawane z podanymi flagami `seen`/`notified`.
 * Formularz logowania w aplikacji jest generowany z `static var loginModes: [LoginModeInfo]` — klucze pól
   (`LoginField.key`) trafiają do `data.loginStore.data`.
 
@@ -82,3 +87,16 @@ swift test --filter SzkolnyLibrusTests
 ```
 
 Testy modułów e-dzienników opierają się na zapisanych odpowiedziach serwera (fixtures) — nie wymagają konta.
+
+## Stan modułów
+
+| Moduł | Zakres | Pominięte |
+|---|---|---|
+| Librus | logowanie e-mail (Portal, OAuth + CAPTCHA w przeglądarce), Synergia, JST; całe API; strony Synergii; moduł wiadomości | konfiguracja push (FCM), CAPTCHA modułu wiadomości (zastąpione Synergią) |
+| Vulcan | Hebe: rejestracja urządzenia (RSA), podpisywanie żądań, wszystkie endpointy `data/hebe/*`, wiadomości, dekoder QR | logowanie WWW (CUFS/ADFS) |
+| Mobidziennik | logowanie WWW, zrzut bazy, strony WWW (wiadomości, kalendarz, frekwencja, plan), API2 | push |
+| Podlasie | token, wszystkie endpointy | (brak wiadomości również na Androidzie) |
+| USOS | OAuth 1.0a (własny klucz uczelni), plan, oceny, semestry | lista uczelni z serwera Szkolny.eu |
+
+Żaden moduł nie był testowany na prawdziwym koncie — testy korzystają z odpowiedzi odtworzonych na podstawie kodu
+aplikacji na Androida.

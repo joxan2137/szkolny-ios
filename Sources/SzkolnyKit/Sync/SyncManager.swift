@@ -99,7 +99,11 @@ public final class SyncManager: @unchecked Sendable {
     private func run(profileId: Int, arguments: JSON? = nil, onProgress: ((SyncProgress) -> Void)? = nil,
                      _ body: (Edziennik, SyncData) async throws -> Void) async throws -> (SyncData, [Metadata]) {
         guard let profile = store.profile(profileId) else { throw ApiError(.profileMissing) }
-        guard let loginStore = store.loginStore(profile.loginStoreId) else { throw ApiError(.loginStoreMissing) }
+        guard var loginStore = store.loginStore(profile.loginStoreId) else { throw ApiError(.loginStoreMissing) }
+        // powrót z logowania w przeglądarce (ApiError.userAction) podczas synchronizacji
+        if let callbackUrl = arguments?.getString("oauthCallbackUrl")?.notBlankOrNil {
+            loginStore.putLoginData("oauthCallbackUrl", callbackUrl)
+        }
         let provider = try provider(profile.loginStoreType)
         let http = client(for: loginStore)
         let existing = store.data(profileId)

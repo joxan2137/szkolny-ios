@@ -102,6 +102,11 @@ struct MainTabView: View {
             await NotificationService.requestAuthorization()
             BackgroundSync.schedule()
         }
+        .sheet(item: $app.webLogin) { req in
+            NavigationStack {
+                WebLoginView(request: req) { app.finishWebLogin($0) }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openFromNotification)) { note in
             guard let pid = note.userInfo?["profileId"] as? Int, let rawType = note.userInfo?["type"] as? Int,
                   let type = MetadataType(rawValue: rawType) else { return }
